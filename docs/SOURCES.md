@@ -38,7 +38,7 @@ Missing from DATAtourisme inside the M0 window: Aviron Bayonnais – Perpignan o
 
 | Source | What it gives here | Access | Decision |
 | --- | --- | --- | --- |
-| [DATAtourisme API](https://api.datatourisme.fr/v1/docs) | Same events as the CSV. Its schema has `startTime` and `endTime`. 1,000 requests an hour | Free key, [form](https://www.datatourisme.fr/utiliser-les-donnees/) | **Use.** Cleaner than reading one public page per event |
+| [DATAtourisme API](https://api.datatourisme.fr/v1/docs) | Same events as the CSV. Its schema has `startTime` and `endTime`. 1,000 requests an hour | Free key, [form](https://www.datatourisme.fr/utiliser-les-donnees/) | **In use since 17 December 2026.** 7 requests a night. The CSV and public pages stay as a fallback |
 | [LNR, Aviron Bayonnais](https://top14.lnr.fr/club/bayonne/calendrier-resultats) and [Biarritz Olympique](https://prod2.lnr.fr/club/biarritz/calendrier-resultats) | Every home match. Kick-off times are fixed only a few weeks ahead | Public page | **Use by hand** in `data/fixtures.yaml`, checked monthly |
 | [Atabal](https://www.atabal-biarritz.fr/) | About 30 shows up to May, none of them in DATAtourisme. The home page gives dates, not times | Public page, no feed found | **Use,** after asking them for a feed or permission |
 | [Bayonne town agenda](https://www.bayonne.fr/information-transversale/tout-lagenda) | 248 entries with times. Mostly library, museum and tours. Adds the Aviron Bayonnais FC football matches | Public pages, 5 s crawl delay | **Football by hand,** skip the rest |
@@ -50,10 +50,13 @@ Missing from DATAtourisme inside the M0 window: Aviron Bayonnais – Perpignan o
 ## Not checked
 
 - The legal terms of the LNR and Atabal sites on reuse.
-- Whether an API key returns every event and every hour the public records have.
-- Bars, clubs and private parties: no source found.
+- Bars and clubs: see [Nightlife and other types](#nightlife-and-other-types).
 
 The DATAtourisme "Diffuseur" platform [closes in October 2027](https://www.datatourisme.fr/2026/10/02/fermeture-progressive-de-la-plateforme-diffuseur/). The API and the data.gouv.fr CSV continue. Nothing was found about the public record pages that M0 reads for hours, which is another reason to move to the API.
+
+### API compared with the CSV
+
+Run on 17 December 2026, for 16 to 24 December. Titles, hours, categories and estimates are identical for all shared events. The API had one newer event (Coupe de Noël des Ours Blancs, 20 December). It did not return one event that still has a public page (Marché des créateurs, Hôtel Plaza, 19 to 21 December); the reason is unknown. Upcoming events: 640 in the API, 646 in the CSV.
 
 ## Businesses, venues and capacity
 
@@ -68,3 +71,43 @@ None of these gives events. They say what a place is, where it is and sometimes 
 | [BestTime](https://besttime.app/subscription/pricing) | Hourly forecast of how busy a venue is, 0 to 100. Coverage here not tested | Paid, from $29 a month | **Not for v1.** Over the €10 budget, and a relative score, not a headcount |
 
 Stand capacity from Data ES: Jean Dauger 13,571 · Aguilera (Léon Larribau) 9,132 · Lauga 3,122 · Jaï Alaï 1,618 · Salle Saint-Jean 1,592 · Didier Deschamps 1,484 · Trinquet Moderne 1,338 · Patinoire de La Barre 1,080.
+
+## Nightlife and other types
+
+Checked on 16 December 2026, to find sources that cover what DATAtourisme misses.
+
+### What we miss this weekend (18 to 20 December)
+
+Goazen lists 12 events in the three towns that are not in our data, and a web search shows a 13th at the Atabal. Nothing in our data starts after 21:00 on these three days.
+
+| Day | Missing from our data |
+| --- | --- |
+| Fri 18 | Duplex 22:00, La Rhapsodie (Seth Gueko), Mess 23:59, Astra 18:00, Mari Bar 22:00, Atabal Dub Club 22:00 |
+| Sat 19 | Duplex 22:00, Molly's Pub 20:00, Sonotone 2.0 20:00, Aperock 21:00, Astra 18:00, Menage à 3 18:00 |
+| Sun 20 | Aberdeen Records 10:30 |
+
+Some are small bar nights, probably under 50 people. Goazen gives start times, not end times, and a few times look wrong (00:06 for La Rhapsodie).
+
+The Anglet Christmas market has no hours in our data, so it is not on the map. The [town programme](https://cdt64.media.tourinsoft.eu/upload/PROGRAMME-NOEL-2026.pdf) gives them: 10:30 to 20:00, until 21:00 on Fridays and Saturdays, up to 20 December.
+
+### Sources
+
+| Source | What it gives here | Scales to other areas | Access | Decision |
+| --- | --- | --- | --- | --- |
+| [Goazen](https://goazen.info/a-propos) | Concerts, DJ sets and club nights: 160 places, 43 upcoming dates, Basque Country and Landes. Run by volunteers. Events are in schema.org markup | No, local | Public pages. The [terms](https://goazen.info/cgu) grant no reuse right | **Asked by email on 17 December 2026.** Best gain for this area. Use nothing until they agree |
+| [HelloAsso API](https://dev.helloasso.com/reference/post_directory-forms) | Events sold by associations: galas, dinners, tournaments, village fetes. Filters by town and postcode. Content not tested | Unclear: one page says a partner key only shows [associations that linked their account](https://dev.helloasso.com/docs/consommation-des-évènements-associatifs-ha) | Needs the `FormOpenDirectory` right, given only to partners. The [partner page](https://info.helloasso.com/solutions/partenariats) asks for an existing legal structure and turns individuals away | **Asked on 17 December 2026,** through their contact form. Low odds |
+| [Shotgun](https://shotgun.live/) | Club tickets | Yes | City pages block automated access. The [terms](https://res.cloudinary.com/shotgun/image/upload/v1773830497/Terms%20and%20Conditions/Current%20versions/Shotgun_-_GTC_-_EUR_-_04-05-2026_b6ovum.pdf) restrict copying. The API is per organiser | **Only with an agreement** |
+| [Resident Advisor](https://ra.co/) | Electronic music nights | Yes | Blocks automated access | Skip |
+| [Bandsintown](https://help.artists.bandsintown.com/en/articles/9186477-api-documentation) | Concerts by artist | Yes | Artists and partners only | Skip |
+| [PredictHQ](https://www.predicthq.com/pricing) | Events with predicted attendance. Coverage here not tested | Yes | Paid, price on request. Right to republish not confirmed | Skip: over budget |
+| [DiaLog](https://www.data.gouv.fr/datasets/base-de-donnees-nationale-de-la-reglementation-de-circulation), road orders | Here, only lorry limits and one delivery stop. No event closures | Yes, 6,857 orders in France | Open, no key | **Not useful here yet.** Check again later |
+| Venue websites | Home pages of 52 bars, halls and clubs from OpenStreetMap: none has event markup | No | One by one | Skip |
+| Amateur sport (FFF) | Fixtures by club | Yes | Site blocks automated access, no official open data found | Skip for now |
+
+### Night spots without an agenda
+
+OpenStreetMap has 134 bars and pubs and 6 nightclubs in a box slightly wider than the three towns, but closing times after midnight for only 10 places and no capacity for the nightclubs. It can support a "probably lively" area on weekend nights, without a figure or a name. It cannot support an estimate.
+
+### Private parties
+
+No source, and none wanted. They are not announced publicly, and locating them would mean using data about individuals, which the PRD rules out.

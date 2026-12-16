@@ -12,12 +12,12 @@ import { dedupe } from './dedupe/dedupe.ts'
 import { estimate } from './estimate/estimate.ts'
 import { exclusion } from './exclude/exclude.ts'
 import { DayFile, Gathering, Meta } from './model.ts'
-import { communeLookup } from './normalise/commune.ts'
-import { clipToWindow, eachDay, parsePeriods } from './normalise/period.ts'
-import { parseSession, periodUris, type Session } from './normalise/record.ts'
+import { clipToWindow, eachDay } from './normalise/period.ts'
+import { toSession, type Session } from './normalise/record.ts'
 import { addDays, localParts, occurrence } from './normalise/time.ts'
-import { coreTypes, downloadCsv, readCsv, type CsvRow } from './sources/datatourisme-csv.ts'
-import { fetchRecord } from './sources/fetch-record.ts'
+import { readApi } from './sources/datatourisme-api.ts'
+import { readFiles } from './sources/datatourisme-files.ts'
+import { countUpcoming, isBroken, type EventSource, type SourceEvent } from './sources/event-source.ts'
 import { fold, mentions } from './text.ts'
 
 const DAYS_AHEAD = 7
@@ -34,78 +34,77 @@ const today = localParts(now, territory.timezone).date
 // Yesterday too: after midnight the map still needs the parties that started the evening before.
 const window = { start: addDays(today, -1), end: addDays(today, DAYS_AHEAD) }
 
-const { file, meta: csv } = await downloadCsv(cache, process.argv.includes('--refresh') ? 0 : MAX_CSV_AGE_MS)
-const toInsee = communeLookup(territory.communes, territory.departement)
-const venueAt = (address: string, insee: string) => venues.find((v) => v.insee === insee && v.match.some((m) => mentions(address, m)))
-
-const rows: { row: CsvRow; insee: string; types: string[]; venue: Venue | undefined }[] = []
-const dropped: Record<string, number> = {}
-const drop = (reason: string) => { dropped[reason] = (dropped[reason] ?? 0) + 1 }
-let sourceEvents = 0
-
-const { total, invalid } = await readCsv(file, (row) => {
-  const insee = toInsee(row.Code_postal_et_commune)
-  const types = coreTypes(row.Categories_de_POI)
-  if (!insee || !types.includes('EntertainmentAndEvent')) return
-  const { ranges, problems } = parsePeriods(row.Periodes_regroupees)
-  for (const p of problems) console.warn(`Period skipped, ${row.Nom_du_POI}: ${p}`)
-  if (ranges.some((r) => r.end >= today)) sourceEvents++
-  if (!clipToWindow(ranges, window).length) return
-  const venue = venueAt(row.Adresse_postale, insee)
-  const reason = exclusion(row.Nom_du_POI, types, row.Adresse_postale, (venue?.capacity ?? 0) >= LARGE_VENUE)
-  if (reason) return drop(reason)
-  rows.push({ row, insee, types, venue })
-})
-if (invalid.length) console.warn(`${invalid.length} of ${total} rows rejected, first: ${invalid[0]}`)
-
 const metaFile = path.join(out, 'meta.json')
 const previous = existsSync(metaFile) ? Meta.safeParse(JSON.parse(await readFile(metaFile, 'utf8'))).data : undefined
-if (sourceEvents === 0 || (previous && sourceEvents < previous.sourceEvents / 2)) {
+
+/** The API when there is a key and it answers well, the public files otherwise. */
+async function readSource(): Promise<EventSource> {
+  const key = process.env['DATATOURISME_API_KEY']
+  if (key) {
+    try {
+      const api = await readApi(key, territory.communes)
+      const count = countUpcoming(api, today)
+      if (!isBroken(count, previous?.sourceEvents)) return api
+      throw new Error(`DATAtourisme API: only ${count} upcoming events, ${previous?.sourceEvents ?? 'none'} before`)
+    } catch (error) {
+      // "::warning::" shows up on the GitHub run page.
+      console.warn(`::warning::${error instanceof Error ? error.message : String(error)}. Using the public files instead.`)
+    }
+  }
+  return readFiles(cache, process.argv.includes('--refresh') ? 0 : MAX_CSV_AGE_MS, territory.communes, territory.departement)
+}
+
+const source = await readSource()
+if (source.rejected.length) console.warn(`${source.rejected.length} events rejected, first: ${source.rejected[0]}`)
+const sourceEvents = countUpcoming(source, today)
+if (isBroken(sourceEvents, previous?.sourceEvents)) {
   throw new Error(`Only ${sourceEvents} upcoming events in the source, ${previous?.sourceEvents ?? 'none'} before. Keeping the last good files.`)
 }
 
-/** The public record has the hours that the CSV lacks. The folder name changes when the event is updated. */
-async function sessionsOf(row: CsvRow): Promise<Session[]> {
-  const dir = path.join(cache, 'records', row.Date_de_mise_a_jour)
-  const event = await fetchRecord(row.URI_ID_du_POI, dir, false)
-  const sessions: Session[] = []
-  for (const uri of periodUris(event, row.URI_ID_du_POI)) sessions.push(parseSession(await fetchRecord(uri, dir, false), uri))
-  return sessions
+const venueAt = (address: string, insee: string) => venues.find((v) => v.insee === insee && v.match.some((m) => mentions(address, m)))
+const dropped: Record<string, number> = {}
+const kept: { event: SourceEvent; venue: Venue | undefined }[] = []
+for (const event of source.events) {
+  if (!clipToWindow(event.ranges, window).length) continue
+  const venue = venueAt(event.address, event.insee)
+  const reason = exclusion(event.title, event.types, event.address, (venue?.capacity ?? 0) >= LARGE_VENUE)
+  if (reason) dropped[reason] = (dropped[reason] ?? 0) + 1
+  else kept.push({ event, venue })
 }
 
 const gatherings: Gathering[] = []
 const idOf = (...parts: string[]) => createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 16)
 let failures = 0
 
-for (const { row, insee, types, venue } of rows) {
+for (const { event, venue } of kept) {
   let sessions: Session[]
   try {
-    sessions = await sessionsOf(row)
+    sessions = await source.sessionsOf(event)
   } catch (error) {
     failures++
-    console.warn(`No hours for ${row.Nom_du_POI}: ${error instanceof Error ? error.message : String(error)}`)
-    sessions = parsePeriods(row.Periodes_regroupees).ranges.map((r) => ({ startDate: r.start, endDate: r.end, startTime: null, endTime: null, timeQuality: 'date_only' }))
+    console.warn(`No hours for ${event.title}: ${error instanceof Error ? error.message : String(error)}`)
+    sessions = event.ranges.map((r) => toSession(r.start, r.end))
   }
-  const full = /\bcomplet\b/.test(fold(row.Nom_du_POI))
-  const title = row.Nom_du_POI.replace(/\s+/g, ' ').replace(/\s*-\s*complet\s*$/i, '').trim()
-  const { category, rule } = classify(title, types, venue)
+  const full = /\bcomplet\b/.test(fold(event.title))
+  const title = event.title.replace(/\s+/g, ' ').replace(/\s*-\s*complet\s*$/i, '').trim()
+  const { category, rule } = classify(title, event.types, venue)
   const crowd = estimate(rule, venue, full, estimation)
   for (const s of sessions) {
     for (const range of clipToWindow([{ start: s.startDate, end: s.endDate }], window)) {
       for (const day of eachDay(range)) {
         gatherings.push({
-          id: idOf(row.URI_ID_du_POI, day, s.startTime ?? ''),
+          id: idOf(event.uri, day, s.startTime ?? ''),
           title, category, crowd,
-          venue: { name: venue?.name ?? row.Adresse_postale, lat: row.Latitude, lng: row.Longitude, insee, ...(venue && { venueId: venue.id }) },
+          venue: { name: venue?.name ?? event.address, lat: event.lat, lng: event.lng, insee: event.insee, ...(venue && { venueId: venue.id }) },
           ...occurrence(day, s.startTime, s.endTime, estimation.rules[rule].hours, territory.timezone),
           status: full ? 'full' : 'scheduled',
-          sources: [{ name: `DATAtourisme, ${row.Createur_de_la_donnee}`, url: row.URI_ID_du_POI, licence: LICENCE, fetchedAt: csv.downloadedAt }],
+          sources: [{ name: `DATAtourisme, ${event.creator}`, url: event.uri, licence: LICENCE, fetchedAt: source.fetchedAt }],
         })
       }
     }
   }
 }
-if (failures > rows.length / 5) throw new Error(`${failures} of ${rows.length} records failed. Keeping the last good files.`)
+if (failures > kept.length / 5) throw new Error(`${failures} of ${kept.length} records failed. Keeping the last good files.`)
 
 for (const club of fixtures) {
   const venue = venues.find((v) => v.id === club.venue)
@@ -140,7 +139,7 @@ const meta = Meta.parse({
   sourceEvents,
   days: days.map(({ date, total, shown }) => ({ date, total, shown })),
   dropped,
-  attribution: [{ name: 'DATAtourisme', url: 'https://www.datatourisme.fr/', licence: LICENCE, updatedAt: csv.downloadedAt }],
+  attribution: [{ name: 'DATAtourisme', url: 'https://www.datatourisme.fr/', licence: LICENCE, updatedAt: source.fetchedAt }],
 })
 
 // Everything is valid: only now replace the published files.
@@ -149,4 +148,4 @@ await mkdir(out, { recursive: true })
 for (const d of days) await writeFile(path.join(out, `${d.date}.geojson`), JSON.stringify(d.geojson))
 await writeFile(metaFile, JSON.stringify(meta))
 console.table(meta.days)
-console.log({ dropped, failures, sourceEvents })
+console.log({ source: source.name, dropped, failures, sourceEvents })

@@ -16,6 +16,12 @@ npm run dev          # opens the map
 
 Add `?vue=brief` to the address for the evening brief: one page to read, share or print.
 
+Events come from the DATAtourisme API when `DATATOURISME_API_KEY` is set ([free key](https://www.datatourisme.fr/utiliser-les-donnees/)). Without a key, or if the API fails, the job reads the public files instead: same events, but slower. On a Mac, keep the key in the keychain, never in a file here:
+
+```bash
+DATATOURISME_API_KEY=$(security find-generic-password -a atalaye -s datatourisme-api-key -w) npm run build:data
+```
+
 Checks: `npm run typecheck`, `npm test`, `npm run test:e2e`.
 
 ## Where to change things

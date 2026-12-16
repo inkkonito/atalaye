@@ -32,8 +32,11 @@ export function parseSession(periodJson: unknown, uri: string): Session {
   const startDate = read('startDate')
   const endDate = read('endDate') ?? startDate
   if (!startDate || !endDate) throw new Error(`Period ${uri} has no start date`)
-  const startTime = read('startTime')?.slice(0, 5) ?? null
-  const endTime = read('endTime')?.slice(0, 5) ?? null
-  const timeQuality = !startTime ? 'date_only' : endTime ? 'exact' : 'end_assumed'
-  return { startDate, endDate, startTime, endTime, timeQuality }
+  return toSession(startDate, endDate, read('startTime'), read('endTime'))
+}
+
+export function toSession(startDate: string, endDate?: string | null, start?: string | null, end?: string | null): Session {
+  const startTime = start?.slice(0, 5) || null
+  const endTime = end?.slice(0, 5) || null
+  return { startDate, endDate: endDate ?? startDate, startTime, endTime, timeQuality: !startTime ? 'date_only' : endTime ? 'exact' : 'end_assumed' }
 }
