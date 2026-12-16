@@ -33,7 +33,7 @@ export const dateTime = (iso: string, lang: Lang, timeZone: string) =>
 
 /** People arrive over the 45 minutes before the start and leave over the 30 minutes after the end. */
 const ARRIVE_MS = 45 * 60_000
-const LEAVE_MS = 30 * 60_000
+export const LEAVE_MS = 30 * 60_000
 
 /** Share of the peak crowd present at an instant, from 0 to 1. Events without hours are never counted. */
 export function presence(g: Gathering, at: number): number {

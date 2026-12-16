@@ -135,7 +135,7 @@ const days = eachDay(window).map((date) => {
 })
 const meta = Meta.parse({
   generatedAt: now.toISOString(),
-  territory: { id: territory.id, name: territory.name, ...territory.map, timezone: territory.timezone },
+  territory: { id: territory.id, name: territory.name, communes: territory.communes, ...territory.map, timezone: territory.timezone },
   hiddenBelow: estimation.hiddenBelow,
   sourceEvents,
   days: days.map(({ date, total, shown }) => ({ date, total, shown })),
