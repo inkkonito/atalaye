@@ -3,14 +3,33 @@ import { describe, expect, it } from 'vitest'
 import { classify } from '../src/classify/rules.ts'
 import { loadConfig } from '../src/config.ts'
 import { dedupe, similarTitles } from '../src/dedupe/dedupe.ts'
-import { estimate, roundCrowd } from '../src/estimate/estimate.ts'
+import { estimate } from '../src/estimate/estimate.ts'
+import { roundCrowd } from '../src/estimate/round.ts'
 import { exclusion } from '../src/exclude/exclude.ts'
 import { Gathering } from '../src/model.ts'
 import { occurrence, zonedIso } from '../src/normalise/time.ts'
+import { mentions } from '../src/text.ts'
 
 const TZ = 'Europe/Paris'
 const config = await loadConfig(path.resolve(import.meta.dirname, '../..'))
 const venue = (id: string) => config.venues.find((v) => v.id === id)
+
+describe('venues', () => {
+  const at = (address: string, insee: string) => config.venues.find((v) => v.insee === insee && v.match.some((m) => mentions(address, m)))?.id
+  it.each([
+    ['1 place de la Liberté Théâtre Michel-Portal', '64102', 'michel-portal'],
+    ['1 allée de Quintaou Théâtre Quintaou / Petite salle', '64024', 'quintaou-petite'],
+    ['1 allée de Quintaou Théâtre Quintaou', '64024', 'quintaou'],
+    ['Allée de Quintaou Esplanade Quintaou', '64024', undefined], // the open-air market
+    ['1 avenue Paul Pras', '64102', 'lauga'],
+    ['Eglise Saint Martin Rue Saint Martin', '64122', undefined], // not the stadium
+    ['Stade St-Martin', '64122', 'stade-saint-martin'],
+    ['Place Bellevue', '64122', undefined],
+    ["Parc des sports d'Aguilera, Jaï Alaï", '64122', 'jai-alai'],
+    ["Rue de Pitchot La Halle d'Iraty", '64122', 'iraty'],
+  ])('%s', (address, insee, id) => expect(at(address, insee)).toBe(id))
+  it('has unique ids', () => expect(new Set(config.venues.map((v) => v.id)).size).toBe(config.venues.length))
+})
 
 describe('zonedIso', () => {
   it.each([

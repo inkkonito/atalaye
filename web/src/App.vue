@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { addDays, zonedIso } from '../../pipeline/src/normalise/time.ts'
 import type { Category, DayFile, Gathering, Meta } from '../../pipeline/src/model.ts'
 import { CATEGORIES_LIST } from './categories.ts'
 import FlagIcon from './FlagIcon.vue'
 import GatheringCard from './GatheringCard.vue'
+import GatheringRow from './GatheringRow.vue'
 import { messages } from './i18n.ts'
-import { clock, dateTime, dayLabel, hasEnded, isOn, isTimed, localDate, middle, number, type Lang } from './lib.ts'
+import { clock, dateTime, dayLabel, isGone, isTimed, localDate, metres, middle, number, peopleAt, presence, type Lang, type Place } from './lib.ts'
+import SearchBox from './SearchBox.vue'
+import TimeBar from './TimeBar.vue'
 
 const GatheringMap = defineAsyncComponent(() => import('./GatheringMap.vue'))
 const STALE_MS = 36 * 3_600_000
+const COVERED_M = 9_000
+const QUARTER_MS = 15 * 60_000
+const SIZES = [0, 50, 100, 500, 1500]
+const RADII = [500, 1000, 3000]
 
 const query = new URLSearchParams(location.search)
 const lang = ref<Lang>(query.get('lang') === 'en' ? 'en' : 'fr')
@@ -18,31 +26,50 @@ const day = ref('')
 const all = shallowRef<Gathering[]>([])
 const selectedId = ref<string | null>(null)
 const category = ref<Category | null>(null)
-const withSmall = ref(false)
+const minSize = ref(50)
+const filtersOpen = ref(false)
+const filterCount = computed(() => Number(!!category.value) + Number(minSize.value !== 50))
 const failed = ref(false)
 const mapFailed = ref(false)
 const infoOpen = ref(false)
 const now = ref(Date.now())
+/** The instant shown. null follows the clock. */
+const chosenTime = ref<number | null>(null)
+const around = shallowRef<Place | null>(null)
+const radius = ref(1000)
 const sheet = useTemplateRef<HTMLElement>('sheet')
+const searchBox = useTemplateRef<InstanceType<typeof SearchBox>>('searchBox')
 
 const zone = computed(() => meta.value?.territory.timezone ?? 'Europe/Paris')
 const today = computed(() => localDate(new Date(now.value), zone.value))
 const days = computed(() => meta.value?.days.filter((d) => d.date >= today.value) ?? [])
 const stale = computed(() => !!meta.value && now.value - Date.parse(meta.value.generatedAt) > STALE_MS)
+const live = computed(() => chosenTime.value === null && day.value === today.value)
+const time = computed(() => chosenTime.value ?? now.value)
+const timeLabel = computed(() => clock(new Date(time.value).toISOString(), lang.value, zone.value))
 
-const isSmall = (g: Gathering) => middle(g) < (meta.value?.hiddenBelow ?? 50)
-const bySize = computed(() => [...all.value].sort((a, b) =>
-  Number(hasEnded(a, now.value)) - Number(hasEnded(b, now.value)) || middle(b) - middle(a) || a.start.localeCompare(b.start)))
-const sized = computed(() => bySize.value.filter((g) => withSmall.value || !isSmall(g)))
+const sized = computed(() => all.value.filter((g) => middle(g) >= minSize.value))
 const visible = computed(() => sized.value.filter((g) => !category.value || g.category === category.value))
-const timed = computed(() => visible.value.filter(isTimed))
-const untimed = computed(() => visible.value.filter((g) => !isTimed(g)))
-const smallCount = computed(() => all.value.filter(isSmall).length)
+const metresTo = (g: Gathering) => (around.value ? metres(around.value, g.venue) : null)
+/** The list follows "Around here"; the map keeps everything and draws the area. */
+const listed = computed(() => visible.value.filter((g) => (metresTo(g) ?? 0) <= radius.value || !around.value))
+const groups = computed(() => {
+  const at = time.value
+  const timed = listed.value.filter(isTimed)
+  return {
+    present: timed.filter((g) => presence(g, at) > 0).sort((a, b) => peopleAt(b, at) - peopleAt(a, at) || a.start.localeCompare(b.start)),
+    later: timed.filter((g) => presence(g, at) === 0 && Date.parse(g.start) > at).sort((a, b) => a.start.localeCompare(b.start) || middle(b) - middle(a)),
+    allDay: listed.value.filter((g) => !isTimed(g)).sort((a, b) => middle(b) - middle(a)),
+    finished: timed.filter((g) => isGone(g, at)).sort((a, b) => b.end.localeCompare(a.end)),
+  }
+})
+const nextExit = computed(() => groups.value.present.filter((g) => Date.parse(g.end) >= time.value).sort((a, b) => a.end.localeCompare(b.end) || middle(b) - middle(a))[0])
+const outside = computed(() => !!around.value && !!meta.value && metres(around.value, { lng: meta.value.territory.center[0], lat: meta.value.territory.center[1] }) > COVERED_M)
 const present = computed(() => CATEGORIES_LIST.filter((c) => sized.value.some((g) => g.category === c)))
 const selected = computed(() => all.value.find((g) => g.id === selectedId.value))
 const neighbours = computed(() => {
   const s = selected.value
-  return s ? visible.value.filter((g) => g.id !== s.id && Math.abs(g.venue.lat - s.venue.lat) < 2e-4 && Math.abs(g.venue.lng - s.venue.lng) < 3e-4) : []
+  return s ? visible.value.filter((g) => g.id !== s.id && metres(g.venue, s.venue) < 25) : []
 })
 
 async function getJson<T>(file: string): Promise<T> {
@@ -50,18 +77,33 @@ async function getJson<T>(file: string): Promise<T> {
   if (!response.ok) throw new Error(`${file}: ${response.status}`)
   return response.json() as Promise<T> // our own file, validated by the pipeline before it is written
 }
+const dayFile = async (date: string) => (await getJson<DayFile>(`${date}.geojson`)).features.map((f) => f.properties)
 
 let request = 0
 async function loadDay(date: string) {
   const mine = ++request
+  const before = addDays(date, -1)
   try {
-    const file = await getJson<DayFile>(`${date}.geojson`)
+    const midnight = Date.parse(zonedIso(date, '00:00', zone.value))
+    const [list, lastNight] = await Promise.all([dayFile(date), meta.value?.days.some((d) => d.date === before) ? dayFile(before) : []])
     if (mine !== request) return // a later tap already asked for another day
-    all.value = file.features.map((f) => f.properties)
+    // Parties that started the evening before and are still on, or emptying, after midnight.
+    all.value = [...lastNight.filter((g) => presence(g, midnight) > 0), ...list]
     failed.value = false
   } catch {
     if (mine === request) { all.value = []; failed.value = true }
   }
+}
+/** Another day has no "now": open it when the most people are out. */
+function busiest(date: string): number {
+  const midnight = Date.parse(zonedIso(date, '00:00', zone.value))
+  let best = { at: midnight + 80 * QUARTER_MS, people: 0 }
+  for (let i = 0; i < 96; i++) {
+    const at = midnight + i * QUARTER_MS
+    const people = sized.value.reduce((sum, g) => sum + peopleAt(g, at), 0)
+    if (people > best.people) best = { at, people }
+  }
+  return best.at
 }
 async function start() {
   failed.value = false
@@ -71,8 +113,12 @@ async function start() {
     day.value = days.value.find((d) => d.date === asked)?.date ?? days.value[0]?.date ?? ''
     if (!day.value) return
     await loadDay(day.value)
-    const event = query.get('e')
-    if (all.value.some((g) => g.id === event)) selectedId.value = event
+    const event = all.value.find((g) => g.id === query.get('e'))
+    const hour = /^([01]\d|2[0-3]):[0-5]\d$/.exec(query.get('h') ?? '')?.[0]
+    if (hour) chosenTime.value = Date.parse(zonedIso(day.value, hour, zone.value))
+    else if (event && isTimed(event) && presence(event, time.value) === 0) chosenTime.value = Date.parse(event.start)
+    else if (day.value !== today.value) chosenTime.value = busiest(day.value)
+    if (event) selectedId.value = event.id
   } catch {
     failed.value = true
   }
@@ -81,28 +127,43 @@ async function chooseDay(date: string) {
   day.value = date
   selectedId.value = null
   category.value = null
+  chosenTime.value = null
   await loadDay(date)
+  if (day.value === date && date !== today.value) chosenTime.value = busiest(date)
 }
-let opener: HTMLElement | null = null
+let opener: string | undefined
 async function select(id: string | null) {
-  if (id && !selectedId.value) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  if (id && !selectedId.value) opener = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['id'] : undefined
   selectedId.value = id
   infoOpen.value = false
+  searchBox.value?.close()
   await nextTick()
   if (id) sheet.value?.scrollTo({ top: 0 })
-  else if (opener?.dataset['id']) sheet.value?.querySelector<HTMLElement>(`[data-id="${opener.dataset['id']}"]`)?.focus()
+  else if (opener) sheet.value?.querySelector<HTMLElement>(`[data-id="${CSS.escape(opener)}"]`)?.focus()
+}
+function lookAround(place: Place | null) {
+  around.value = place
+  selectedId.value = null
+  infoOpen.value = false
+  if (!place || place.label === t.value.tappedPoint) searchBox.value?.clear()
+  sheet.value?.scrollTo({ top: 0 })
 }
 
-watch([lang, day, selectedId], () => {
+// The chosen place never goes into the address bar: it may be where the person is.
+watch([lang, day, selectedId, chosenTime], () => {
   document.documentElement.lang = lang.value
   const q = new URLSearchParams()
   if (lang.value === 'en') q.set('lang', 'en')
   if (day.value && day.value !== today.value) q.set('jour', day.value)
+  if (chosenTime.value !== null) q.set('h', new Intl.DateTimeFormat('en-GB', { timeZone: zone.value, hour: '2-digit', minute: '2-digit' }).format(chosenTime.value))
   if (selectedId.value) q.set('e', selectedId.value)
-  history.replaceState(null, '', q.size ? `?${q}` : location.pathname)
+  const search = q.toString().replaceAll('%3A', ':')
+  history.replaceState(null, '', search ? `?${search}` : location.pathname)
 })
+// Left open past midnight: move on to the new day.
+watch(today, (date, before) => { if (before && day.value === before && chosenTime.value === null) void chooseDay(date) })
 const timer = setInterval(() => { now.value = Date.now() }, 60_000)
-const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') void select(null) }
+const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && selectedId.value) void select(null) }
 onMounted(() => { void start(); addEventListener('keydown', onKey) })
 onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onKey) })
 </script>
@@ -110,15 +171,17 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
 <template>
   <div class="flex h-full flex-col md:flex-row-reverse">
     <main class="relative min-h-0 flex-1">
+      <SearchBox v-if="meta" ref="searchBox" :center="meta.territory.center" :gatherings="all" :t="t" @choose="lookAround" />
       <GatheringMap
-        v-if="meta && !mapFailed" :gatherings="timed" :selected-id="selectedId" :center="meta.territory.center" :zoom="meta.territory.zoom"
-        :now="now" :label="t.mapLabel" @select="select" @failed="mapFailed = true"
+        v-if="meta && !mapFailed" :gatherings="visible" :selected-id="selectedId" :center="meta.territory.center" :zoom="meta.territory.zoom"
+        :time="time" :around="around" :radius="radius" :label="t.mapLabel" @select="select" @failed="mapFailed = true"
+        @point="(at) => lookAround({ ...at, label: t.tappedPoint })"
       />
-      <p v-if="mapFailed" role="status" class="p-6">{{ t.mapFailed }}</p>
+      <p v-if="mapFailed" role="status" class="p-6 pt-20">{{ t.mapFailed }}</p>
     </main>
 
-    <div class="flex h-[58dvh] flex-col bg-foam md:h-full md:w-[400px]">
-      <header class="bg-sea px-4 pt-3 pb-3 text-white">
+    <div class="flex h-[62dvh] flex-col bg-foam md:h-full md:w-[400px]">
+      <header class="bg-sea px-4 pt-2 pb-4 text-white">
         <div class="flex items-center justify-between gap-2">
           <h1 class="text-xl font-extrabold">Atalaye</h1>
           <div class="flex">
@@ -127,13 +190,17 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
           </div>
         </div>
         <p class="hidden md:block">{{ t.tagline }}</p>
-        <nav v-if="days.length" :aria-label="t.days" class="mt-1 grid grid-cols-8 gap-0.5 md:mt-3">
+        <nav v-if="days.length" :aria-label="t.days" class="grid grid-cols-8 gap-0.5 md:mt-3">
           <button
-            v-for="d in days" :key="d.date" type="button" :aria-label="`${dayLabel(d.date, today, lang).full}, ${t.shown(d.shown)}`"
+            v-for="d in days" :key="d.date" type="button" :aria-label="`${dayLabel(d.date, today, lang).full}, ${t.gatherings(d.shown)}`"
             :aria-current="d.date === day ? 'date' : undefined" class="min-h-12 rounded-md text-sm leading-tight focus-visible:outline-white"
             :class="d.date === day ? 'bg-signal font-bold text-ink' : 'hover:bg-white/15'" @click="chooseDay(d.date)"
           ><span class="block">{{ dayLabel(d.date, today, lang).name }}</span><span class="block text-lg tabular-nums">{{ dayLabel(d.date, today, lang).number }}</span></button>
         </nav>
+        <TimeBar
+          v-if="day" :gatherings="visible" :day="day" :time="time" :live="live" :is-today="day === today" :lang="lang" :t="t" :time-zone="zone"
+          @move="chosenTime = $event" @now="chosenTime = null"
+        />
       </header>
       <p v-if="stale && meta" role="alert" class="bg-signal px-4 py-2 font-semibold">{{ t.stale(dateTime(meta.generatedAt, lang, zone)) }}</p>
 
@@ -152,8 +219,8 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
         </section>
 
         <GatheringCard
-          v-else-if="selected" :gathering="selected" :neighbours="neighbours" :day="dayLabel(day, today, lang).full" :now="now" :lang="lang" :t="t" :time-zone="zone"
-          @close="select(null)" @select="select"
+          v-else-if="selected" :gathering="selected" :neighbours="neighbours" :day="dayLabel(localDate(new Date(selected.start), zone), today, lang).full"
+          :time="time" :lang="lang" :t="t" :time-zone="zone" @close="select(null)" @select="select"
         />
 
         <div v-else-if="failed" role="alert" class="p-5">
@@ -162,47 +229,57 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
         </div>
 
         <template v-else-if="meta">
-          <div class="flex flex-wrap items-center justify-between gap-x-4 px-4 pt-3">
-            <h2 class="text-lg font-bold" aria-live="polite">{{ t.shown(visible.length) }}</h2>
-            <label v-if="smallCount" class="flex min-h-11 items-center gap-2"><input v-model="withSmall" type="checkbox" class="size-5 accent-sea" />{{ t.small(smallCount) }}</label>
-          </div>
-          <div v-if="present.length > 1" role="group" :aria-label="t.legend" class="flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
-            <button
-              type="button" :aria-pressed="!category" class="min-h-11 shrink-0 rounded-full border px-4"
-              :class="category ? 'border-slate/40 bg-white' : 'border-sea bg-sea text-white'" @click="category = null"
-            >{{ t.all }}</button>
-            <button
-              v-for="c in present" :key="c" type="button" :aria-pressed="category === c" class="flex min-h-11 shrink-0 items-center gap-2 rounded-full border py-1 pr-4 pl-2"
-              :class="category === c ? 'border-sea bg-sea text-white' : 'border-slate/40 bg-white'" @click="category = category === c ? null : c"
-            ><FlagIcon :category="c" />{{ t.categories[c] }}</button>
-          </div>
-
-          <p v-if="!visible.length" class="px-4 py-3">{{ category ? t.emptyFilter : t.empty }}</p>
-          <template v-for="group in [timed, untimed]" :key="group === untimed ? 'untimed' : 'timed'">
-            <div v-if="group === untimed && untimed.length" class="px-4 pt-5 pb-1">
-              <h3 class="font-bold">{{ t.allDay }}</h3>
-              <p class="text-slate">{{ t.allDayHelp }}</p>
+          <section v-if="around" class="border-b border-mist px-4 pt-3 pb-4">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="pt-2 text-lg leading-snug font-bold">{{ t.around(around.label) }}</h2>
+              <button type="button" class="-mr-2 min-h-11 shrink-0 rounded-full px-2 font-semibold text-sea hover:bg-mist" @click="lookAround(null)">{{ t.stopAround }}</button>
             </div>
-            <ul v-if="group.length">
-              <li v-for="g in group" :key="g.id" class="border-b border-mist">
-                <button type="button" :data-id="g.id" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-mist -outline-offset-2" :class="{ 'text-slate': hasEnded(g, now) }" @click="select(g.id)">
-                  <FlagIcon :category="g.category" class="mt-0.5" :class="{ 'opacity-50': hasEnded(g, now) }" />
-                  <span class="min-w-0 flex-1">
-                    <span class="sr-only">{{ t.categories[g.category] }}. </span>
-                    <span class="line-clamp-2 leading-snug font-semibold">{{ g.title }}</span>
-                    <span class="block truncate text-slate">{{ g.venue.name }}</span>
-                    <span v-if="isTimed(g)" class="block">
-                      <span v-if="isOn(g, now)" class="mr-1 rounded bg-signal px-1.5 font-semibold">{{ t.now }}</span>
-                      <span v-if="hasEnded(g, now)" class="mr-1">{{ t.over }}</span>
-                      <span class="tabular-nums">{{ clock(g.start, lang, zone) }} {{ t.to }} {{ clock(g.end, lang, zone) }}</span>
-                    </span>
-                  </span>
-                  <span class="shrink-0 text-right leading-snug font-semibold tabular-nums">{{ number(g.crowd.low, lang) }}<br />{{ t.to }} {{ number(g.crowd.high, lang) }}<span class="block text-sm font-normal text-slate">{{ t.people }}</span></span>
-                </button>
-              </li>
-            </ul>
+            <div role="group" :aria-label="t.radius" class="mt-2 grid grid-cols-3 overflow-hidden rounded-lg border border-sea">
+              <button
+                v-for="r in RADII" :key="r" type="button" :aria-pressed="radius === r" class="min-h-11 font-semibold -outline-offset-4"
+                :class="radius === r ? 'bg-sea text-white' : 'bg-white text-sea'" @click="radius = r"
+              >{{ r < 1000 ? `${r} m` : `${r / 1000} km` }}</button>
+            </div>
+            <p class="mt-3 font-medium" aria-live="polite">
+              <template v-if="outside">{{ t.outside }}</template>
+              <template v-else-if="nextExit">{{ t.nextExit(clock(nextExit.end, lang, zone), nextExit.title, number(nextExit.crowd.low, lang), number(nextExit.crowd.high, lang)) }}</template>
+              <template v-else>{{ t.noExit }}</template>
+            </p>
+          </section>
+
+          <div class="flex items-center justify-between gap-2 pt-2 pr-2 pl-4">
+            <h2 class="text-lg font-bold" aria-live="polite">{{ t.gatherings(groups.present.length) }} {{ t.atTime(timeLabel) }}</h2>
+            <button type="button" aria-controls="filters" :aria-expanded="filtersOpen" class="min-h-11 shrink-0 rounded-full px-3 font-semibold text-sea hover:bg-mist" @click="filtersOpen = !filtersOpen">{{ t.filters }}{{ filterCount ? ` (${filterCount})` : '' }}</button>
+          </div>
+          <section v-if="filtersOpen" id="filters" class="border-b border-mist px-4 pt-2 pb-4">
+            <label class="flex flex-wrap items-center justify-between gap-2 font-semibold">{{ t.minSize }}
+              <select v-model.number="minSize" class="min-h-11 rounded-lg border border-slate/50 bg-white px-3 font-normal">
+                <option v-for="n in SIZES" :key="n" :value="n">{{ n ? t.sizeFrom(number(n, lang)) : t.anySize }}</option>
+              </select>
+            </label>
+            <div v-if="present.length > 1" role="group" :aria-label="t.legend" class="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button" :aria-pressed="!category" class="min-h-11 rounded-full border px-4"
+                :class="category ? 'border-slate/40 bg-white' : 'border-sea bg-sea text-white'" @click="category = null"
+              >{{ t.all }}</button>
+              <button
+                v-for="c in present" :key="c" type="button" :aria-pressed="category === c" class="flex min-h-11 items-center gap-2 rounded-full border py-1 pr-4 pl-2"
+                :class="category === c ? 'border-sea bg-sea text-white' : 'border-slate/40 bg-white'" @click="category = category === c ? null : c"
+              ><FlagIcon :category="c" />{{ t.categories[c] }}</button>
+            </div>
+          </section>
+          <p v-if="!groups.present.length && !outside" class="px-4 py-2">{{ around ? t.emptyAround : t.empty }}</p>
+          <ul><GatheringRow v-for="g in groups.present" :key="g.id" :gathering="g" :time="time" :metres="metresTo(g)" :lang="lang" :t="t" :time-zone="zone" @select="select(g.id)" /></ul>
+
+          <template v-for="section in (['later', 'allDay', 'finished'] as const)" :key="section">
+            <div v-if="groups[section].length" class="px-4 pt-6 pb-1">
+              <h3 class="text-lg font-bold">{{ t[section] }}</h3>
+              <p v-if="section === 'allDay'" class="text-slate">{{ t.allDayHelp }}</p>
+            </div>
+            <ul v-if="groups[section].length"><GatheringRow v-for="g in groups[section]" :key="g.id" :gathering="g" :time="time" :metres="metresTo(g)" :lang="lang" :t="t" :time-zone="zone" @select="select(g.id)" /></ul>
           </template>
-          <p class="px-4 py-4 text-slate">{{ t.updated(dateTime(meta.generatedAt, lang, zone)) }}. {{ t.sources }}{{ lang === 'fr' ? '\u00a0' : '' }}: {{ meta.attribution.map((a) => a.name).join(', ') }}, IGN.</p>
+
+          <p class="px-4 py-5 text-slate">{{ t.updated(dateTime(meta.generatedAt, lang, zone)) }}. {{ t.sources }}{{ lang === 'fr' ? ' ' : '' }}: {{ meta.attribution.map((a) => a.name).join(', ') }}, IGN.</p>
         </template>
       </div>
     </div>

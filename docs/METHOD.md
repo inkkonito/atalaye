@@ -1,0 +1,28 @@
+# How Atalaye estimates a crowd
+
+Every number is an estimate from public announcements. Nothing is counted, and nothing is live.
+
+## The range
+
+1. **The venue's capacity is known** (34 venues in `data/venues.yaml`, each with its source): capacity × the share usually present for that kind of event. Medium confidence.
+2. **It is not known:** a usual range for that kind of event. Low confidence.
+
+The shares and ranges are in `data/estimation.yaml`. They are starting guesses, to be corrected with real observations in milestone M3. For sports facilities, the capacity is the number of seats in the stands, so people standing are not included.
+
+## Through the day
+
+- People arrive over the 45 minutes before the start and leave over the 30 minutes after the end.
+- When the source gives no end time, a usual duration is added and the card says "assumed end".
+- An event with a date but no hours is listed apart. It is never on the map or in the curve above the slider.
+- An event that runs past midnight stays visible the next day until everyone should have left.
+- The curve above the slider uses a square-root scale, so that a full stadium does not hide the rest of the day.
+
+## What is left out
+
+Cancelled events, events for children only, and political, union or religious gatherings never reach the published files. An event without one clear place is dropped too.
+
+## Known limits
+
+- Many gatherings appear in no open source. An empty map does not mean empty streets.
+- Streets and squares have no capacity, so markets and street parties are the least certain.
+- Atabal concerts are missing until the venue agrees to the reuse of its programme.
