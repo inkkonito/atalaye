@@ -26,7 +26,7 @@ const file = (list: Gathering[]): DayFile => ({
 })
 const meta: Meta = {
   generatedAt: '2026-12-19T03:00:00.000Z', hiddenBelow: 50, sourceEvents: 600, dropped: {},
-  territory: { id: 'pays-basque', name: { fr: 'Côte basque', en: 'Basque coast' }, center: [-1.517, 43.487], zoom: 12, timezone: 'Europe/Paris' },
+  territory: { id: 'pays-basque', name: { fr: 'Côte basque', en: 'Basque coast' }, communes: { '64102': 'Bayonne', '64024': 'Anglet', '64122': 'Biarritz' }, center: [-1.517, 43.487], zoom: 12, timezone: 'Europe/Paris' },
   days: [{ date: '2026-12-18', total: 1, shown: 1 }, { date: '2026-12-19', total: 3, shown: 2 }, { date: '2026-12-20', total: 0, shown: 0 }],
   attribution: [{ name: 'DATAtourisme', url: 'https://www.datatourisme.fr/', licence: 'Licence Ouverte 2.0', updatedAt: '2026-12-19T03:00:00.000Z' }],
 }
@@ -141,6 +141,29 @@ test('another day, English, and an empty day', async ({ page }) => {
   await expect(page).toHaveURL(/lang=en&jour=2026-12-20/)
 })
 
+test('the evening brief: biggest crowd, exits, and back to the map', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Brief' }).click()
+  await expect(page.getByRole('heading', { name: 'Soirée du samedi 19 décembre' })).toBeFocused()
+  await expect(page).toHaveURL(/vue=brief&jour=2026-12-19$/)
+  await expect(page.getByText('Sortie de 18 h 35 à 19 h 05 environ')).toBeVisible()
+  await expect(page.getByText('Et 1 événement de moins de 50 personnes.')).toBeVisible()
+  await page.reload() // the link works on its own
+  await page.getByRole('listitem').getByRole('button', { name: /Perpignan/ }).click()
+  await expect(page.getByText(/Entre 6.800 et 13.000 personnes/)).toBeVisible()
+  await expect(page).toHaveURL(/h=16:35&e=match-0001/)
+})
+
+test('at half past midnight, the brief is still about the evening before', async ({ page }) => {
+  await open(page, '2026-12-19T00:30:00+01:00', '/?vue=brief')
+  await expect(page.getByRole('heading', { name: 'Soirée du vendredi 18 décembre' })).toBeVisible()
+  await page.getByRole('button', { name: /Nuit au casino/ }).click()
+  await expect(page.getByText(/À 0 h 30, environ 350 à 650 personnes sur place/)).toBeVisible()
+  await page.getByRole('button', { name: 'Brief' }).click()
+  await page.getByLabel('Autre soirée').selectOption('2026-12-20')
+  await expect(page.getByText(/Aucun rassemblement de plus de 50 personnes annoncé/)).toBeVisible()
+})
+
 test('old data is announced, and a failed load can be retried', async ({ page }) => {
   await open(page, '2026-12-20T20:00:00+01:00')
   await expect(page.getByRole('alert')).toContainText('Données anciennes')
@@ -184,6 +207,11 @@ if (process.env['SHOTS']) {
     await page.locator('[data-id]').first().click()
     await page.waitForTimeout(2500)
     await page.screenshot({ path: `${process.env['SHOTS']}/${info.project.name}-card.png` })
+    await page.goto('/?vue=brief&jour=2026-12-19')
+    await page.getByRole('listitem').first().waitFor()
+    await page.screenshot({ path: `${process.env['SHOTS']}/${info.project.name}-brief.png` })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    if (info.project.name === 'desktop') await page.pdf({ path: `${process.env['SHOTS']}/brief.pdf`, preferCSSPageSize: true, printBackground: false })
     console.log(info.project.name, errors)
   })
 }

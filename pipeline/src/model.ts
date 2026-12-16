@@ -44,7 +44,7 @@ export type DayFile = z.infer<typeof DayFile>
 
 export const Meta = z.object({
   generatedAt: z.iso.datetime(),
-  territory: z.object({ id: z.string(), name: Text, center: z.tuple([z.number(), z.number()]), zoom: z.number(), timezone: z.string() }),
+  territory: z.object({ id: z.string(), name: Text, communes: z.record(z.string(), z.string()).default({}), center: z.tuple([z.number(), z.number()]), zoom: z.number(), timezone: z.string() }),
   hiddenBelow: z.number(),
   /** Upcoming entries in the source, at any date: used to detect a broken feed. */
   sourceEvents: z.number().int(),

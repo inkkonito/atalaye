@@ -14,6 +14,8 @@ npm run build:data   # downloads the events, writes web/public/data
 npm run dev          # opens the map
 ```
 
+Add `?vue=brief` to the address for the evening brief: one page to read, share or print.
+
 Checks: `npm run typecheck`, `npm test`, `npm run test:e2e`.
 
 ## Where to change things

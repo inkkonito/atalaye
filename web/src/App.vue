@@ -3,6 +3,8 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { addDays, zonedIso } from '../../pipeline/src/normalise/time.ts'
 import type { Category, DayFile, Gathering, Meta } from '../../pipeline/src/model.ts'
 import { CATEGORIES_LIST } from './categories.ts'
+import { eveningDate } from './brief.ts'
+import EveningBrief from './EveningBrief.vue'
 import FlagIcon from './FlagIcon.vue'
 import GatheringCard from './GatheringCard.vue'
 import GatheringRow from './GatheringRow.vue'
@@ -32,6 +34,8 @@ const filterCount = computed(() => Number(!!category.value) + Number(minSize.val
 const failed = ref(false)
 const mapFailed = ref(false)
 const infoOpen = ref(false)
+/** The evening shown as a brief, or null for the map. */
+const briefDate = ref<string | null>(null)
 const now = ref(Date.now())
 /** The instant shown. null follows the clock. */
 const chosenTime = ref<number | null>(null)
@@ -43,6 +47,8 @@ const searchBox = useTemplateRef<InstanceType<typeof SearchBox>>('searchBox')
 const zone = computed(() => meta.value?.territory.timezone ?? 'Europe/Paris')
 const today = computed(() => localDate(new Date(now.value), zone.value))
 const days = computed(() => meta.value?.days.filter((d) => d.date >= today.value) ?? [])
+/** Before 5 in the morning, the evening in progress is the day before. */
+const evenings = computed(() => meta.value?.days.map((d) => d.date).filter((d) => d >= eveningDate(now.value, zone.value)) ?? [])
 const stale = computed(() => !!meta.value && now.value - Date.parse(meta.value.generatedAt) > STALE_MS)
 const live = computed(() => chosenTime.value === null && day.value === today.value)
 const time = computed(() => chosenTime.value ?? now.value)
@@ -111,6 +117,7 @@ async function start() {
     meta.value = await getJson<Meta>('meta.json')
     const asked = query.get('jour')
     day.value = days.value.find((d) => d.date === asked)?.date ?? days.value[0]?.date ?? ''
+    if (query.get('vue') === 'brief') briefDate.value = evenings.value.find((d) => d === asked) ?? evenings.value[0] ?? null
     if (!day.value) return
     await loadDay(day.value)
     const event = all.value.find((g) => g.id === query.get('e'))
@@ -131,6 +138,20 @@ async function chooseDay(date: string) {
   await loadDay(date)
   if (day.value === date && date !== today.value) chosenTime.value = busiest(date)
 }
+const openBrief = () => { briefDate.value = day.value === today.value ? evenings.value[0] ?? day.value : day.value }
+/** From the brief to the map, at the moment that event is on. */
+async function openFromBrief(g: Gathering) {
+  const at = Date.parse(g.start)
+  const date = localDate(new Date(at), zone.value)
+  briefDate.value = null
+  around.value = null
+  category.value = null
+  // After midnight, an event from the evening before belongs to today's list.
+  day.value = date < today.value ? today.value : date
+  await loadDay(day.value)
+  chosenTime.value = date < today.value ? null : at
+  selectedId.value = g.id
+}
 let opener: string | undefined
 async function select(id: string | null) {
   if (id && !selectedId.value) opener = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['id'] : undefined
@@ -150,13 +171,16 @@ function lookAround(place: Place | null) {
 }
 
 // The chosen place never goes into the address bar: it may be where the person is.
-watch([lang, day, selectedId, chosenTime], () => {
+watch([lang, day, selectedId, chosenTime, briefDate], () => {
   document.documentElement.lang = lang.value
   const q = new URLSearchParams()
   if (lang.value === 'en') q.set('lang', 'en')
-  if (day.value && day.value !== today.value) q.set('jour', day.value)
-  if (chosenTime.value !== null) q.set('h', new Intl.DateTimeFormat('en-GB', { timeZone: zone.value, hour: '2-digit', minute: '2-digit' }).format(chosenTime.value))
-  if (selectedId.value) q.set('e', selectedId.value)
+  if (briefDate.value) {
+    q.set('vue', 'brief')
+    q.set('jour', briefDate.value)
+  } else if (day.value && day.value !== today.value) q.set('jour', day.value)
+  if (!briefDate.value && chosenTime.value !== null) q.set('h', new Intl.DateTimeFormat('en-GB', { timeZone: zone.value, hour: '2-digit', minute: '2-digit' }).format(chosenTime.value))
+  if (!briefDate.value && selectedId.value) q.set('e', selectedId.value)
   const search = q.toString().replaceAll('%3A', ':')
   history.replaceState(null, '', search ? `?${search}` : location.pathname)
 })
@@ -169,7 +193,11 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
 </script>
 
 <template>
-  <div class="flex h-full flex-col md:flex-row-reverse">
+  <EveningBrief
+    v-if="briefDate && meta" :meta="meta" :date="briefDate" :dates="evenings" :load="dayFile" :stale="stale" :lang="lang" :t="t"
+    @close="briefDate = null" @date="briefDate = $event" @open="openFromBrief"
+  />
+  <div v-else class="flex h-full flex-col md:flex-row-reverse">
     <main class="relative min-h-0 flex-1">
       <SearchBox v-if="meta" ref="searchBox" :center="meta.territory.center" :gatherings="all" :t="t" @choose="lookAround" />
       <GatheringMap
@@ -185,6 +213,7 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
         <div class="flex items-center justify-between gap-2">
           <h1 class="text-xl font-extrabold">Atalaye</h1>
           <div class="flex">
+            <button v-if="day" type="button" class="min-h-11 rounded-full px-3 font-semibold hover:bg-white/15 focus-visible:outline-white" @click="openBrief">{{ t.brief }}</button>
             <button type="button" class="min-h-11 rounded-full px-3 hover:bg-white/15 focus-visible:outline-white" :aria-expanded="infoOpen" @click="infoOpen = !infoOpen">{{ t.info }}</button>
             <button type="button" class="-mr-3 min-h-11 rounded-full px-3 hover:bg-white/15 focus-visible:outline-white" :lang="lang === 'fr' ? 'en' : 'fr'" @click="lang = lang === 'fr' ? 'en' : 'fr'">{{ t.otherLang }}</button>
           </div>
