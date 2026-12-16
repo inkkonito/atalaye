@@ -1,0 +1,12 @@
+# Capacity of the venues that matter. Every capacity needs a source URL.
+# match: text looked for in the address, without accents or capitals.
+- { id: gare-du-midi, name: Gare du Midi, insee: '64122', match: [gare du midi], capacity: 1354, seating: seated, source: 'https://www.tourisme64.com/activites/biarritz/LOIAQU064FS000AU-la-gare-du-midi' }
+- { id: casino-biarritz, name: Théâtre du Casino, insee: '64122', match: [theatre du casino], capacity: 730, seating: seated, source: 'https://www.billetreduc.com/theatre-du-casino-municipal/s/3465/exsalle.htm' }
+- { id: colisee, name: Le Colisée, insee: '64122', match: [colisee], capacity: 189, seating: seated, source: 'https://www.biarritz.fr/fileadmin/user_upload/biarritz/Ville/telechargements/CULTURE/FICHE-TECHNIQUE-SALLE-SPECTACLE-COLISEE.pdf' }
+- { id: michel-portal, name: Théâtre Michel Portal, insee: '64102', match: [theatre michel portal], capacity: 592, seating: seated, source: 'https://www.scenenationale.fr/fileadmin/Salles/theatre-michel-portal/ft_theatre_michel_portal_-_bayonne-V2.pdf' }
+- { id: luna-negra, name: La Luna Negra, insee: '64102', match: [luna negra], capacity: 100, seating: seated, source: 'https://www.billetreduc.com/4057/salle.htm' }
+- { id: la-barre, name: Patinoire de La Barre, insee: '64024', match: [patinoire de la barre], capacity: 1080, seating: seated, lat: 43.5267, lng: -1.52212, source: 'https://equipements.sports.gouv.fr/explore/dataset/data-es/' }
+- { id: jean-dauger, name: Stade Jean Dauger, insee: '64102', match: [jean dauger], capacity: 13571, seating: seated, lat: 43.48545, lng: -1.4794, source: 'https://equipements.sports.gouv.fr/explore/dataset/data-es/' }
+- { id: aguilera, name: Parc des Sports Aguilera, insee: '64122', match: [aguilera], capacity: 9132, seating: seated, lat: 43.4818, lng: -1.53775, source: 'https://equipements.sports.gouv.fr/explore/dataset/data-es/' }
+- { id: didier-deschamps, name: Stade Didier Deschamps, insee: '64102', match: [didier deschamps], capacity: 1484, seating: seated, lat: 43.49472, lng: -1.45612, source: 'https://equipements.sports.gouv.fr/explore/dataset/data-es/' }
+- { id: lauga, name: Salle Lauga, insee: '64102', match: [lauga], capacity: 3122, seating: seated, lat: 43.48421, lng: -1.47603, source: 'https://equipements.sports.gouv.fr/explore/dataset/data-es/' }

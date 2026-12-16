@@ -1,0 +1,16 @@
+# Starting values from PRD section 8. These are guesses to calibrate in M3, not facts.
+# share: part of the venue capacity present at peak. default: people, when no capacity is known.
+# hours: assumed duration when the source gives no end time.
+rules:
+  seated:     { share: [0.5, 0.9],   default: [50, 250],   hours: 2 }
+  standing:   { share: [0.5, 1.0],   default: [100, 500],  hours: 3 }
+  sport:      { share: [0.5, 0.95],  default: [200, 1000], hours: 2 }
+  exhibition: { default: [10, 60],   hours: 8 }
+  market:     { default: [100, 600], hours: 5 }
+  festival:   { default: [300, 2000], hours: 6 }
+  # Not in the PRD: added because the feed is full of them.
+  parade:     { default: [300, 2000], hours: 2 }
+  fair:       { default: [100, 600], hours: 8 }   # trade fairs, lotto, races
+  small:      { default: [10, 40],   hours: 2 }   # guided visits, workshops
+  unknown:    { default: [10, 80],   hours: 2 }   # nothing to go on
+hiddenBelow: 50   # middle of the range, hidden by default on the map

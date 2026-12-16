@@ -1,0 +1,9 @@
+node_modules/
+.cache/
+dist/
+web/public/data/
+test-results/
+playwright-report/
+.DS_Store
+.claude/pipeline-events.jsonl
+.impeccable/

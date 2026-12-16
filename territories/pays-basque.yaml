@@ -1,0 +1,10 @@
+# One file per territory: this is what a contributor copies to add their own area.
+id: pays-basque
+name: { fr: Côte basque, en: Basque coast }
+departement: '64'
+communes:
+  '64102': Bayonne
+  '64024': Anglet
+  '64122': Biarritz
+map: { center: [-1.517, 43.487], zoom: 12 }
+timezone: Europe/Paris

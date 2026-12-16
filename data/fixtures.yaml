@@ -1,0 +1,41 @@
+# Home matches, kept by hand. Check once a month: kick-off times are fixed only a few weeks ahead.
+# No "time" means the kick-off is not announced: the match is listed, but not placed on the map.
+# Last checked: 2026-12-16
+- venue: jean-dauger
+  home: Aviron Bayonnais
+  source: https://top14.lnr.fr/club/bayonne/calendrier-resultats
+  matches:
+    - { date: 2026-12-19, against: USA Perpignan, time: '16:35' }
+    - { date: 2027-01-02, against: Stade Toulousain, time: '21:00' }
+    - { date: 2027-02-20, against: Stade Rochelais }
+    - { date: 2027-03-20, against: Union Bordeaux-Bègles }
+    - { date: 2027-03-27, against: Montpellier Hérault Rugby }
+    - { date: 2027-04-24, against: Section Paloise }
+    - { date: 2027-05-08, against: RC Vannes }
+    - { date: 2027-05-29, against: Racing 92 }
+- venue: aguilera
+  home: Biarritz Olympique
+  source: https://prod2.lnr.fr/club/biarritz/calendrier-resultats
+  matches:
+    - { date: 2027-01-08, against: Stade Aurillacois, time: '21:00' }
+    - { date: 2027-01-22, against: USON Nevers }
+    - { date: 2027-02-19, against: Oyonnax Rugby }
+    - { date: 2027-03-05, against: FC Grenoble Rugby }
+    - { date: 2027-03-26, against: SU Agen }
+    - { date: 2027-04-09, against: AS Béziers Hérault }
+    - { date: 2027-04-23, against: US Dax }
+    - { date: 2027-05-14, against: CA Brive }
+- venue: didier-deschamps
+  home: Aviron Bayonnais FC
+  source: https://www.bayonne.fr/information-transversale/tout-lagenda
+  matches:
+    - { date: 2027-01-09, against: Le Poire/VieVF, time: '19:00' }
+    - { date: 2027-01-23, against: US St Malo, time: '19:00' }
+    - { date: 2027-02-13, against: Lorient FC2, time: '19:00' }
+    - { date: 2027-03-06, against: Angoulème CHTE FC, time: '19:00' }
+    - { date: 2027-03-20, against: Dinan Lehon FC, time: '19:00' }
+    - { date: 2027-04-03, against: Chauray FC, time: '19:00' }
+    - { date: 2027-04-17, against: Locmine St Co, time: '19:00' }
+    - { date: 2027-04-24, against: Pontivy GS, time: '19:00' }
+    - { date: 2027-05-08, against: Stade Briochin, time: '19:00' }
+    - { date: 2027-05-29, against: US Granvillaise, time: '19:00' }

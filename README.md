@@ -1,0 +1,35 @@
+# Atalaye
+
+A public map of where people gather in Bayonne, Anglet and Biarritz: why, roughly how many, and until when.
+
+It shows **estimates, never live counts**, and it is **not an operational tool**. What it must and must not do is in [docs/PRD.md](docs/PRD.md).
+
+## Run it
+
+Needs Node 22 or later. No account and no key.
+
+```bash
+npm install
+npm run build:data   # downloads the events, writes web/public/data
+npm run dev          # opens the map
+```
+
+Checks: `npm run typecheck`, `npm test`, `npm run test:e2e`.
+
+## Where to change things
+
+| File | What it holds |
+| --- | --- |
+| `data/venues.yaml` | Venue capacities. Each one needs a source |
+| `data/fixtures.yaml` | Rugby and football home matches, updated by hand once a month |
+| `data/estimation.yaml` | Crowd ranges and assumed durations |
+| `territories/pays-basque.yaml` | The towns covered |
+| `pipeline/src/exclude/exclude.ts` | What is never published |
+
+## Data
+
+Events: [DATAtourisme](https://www.datatourisme.fr/), Licence Ouverte 2.0. Basemap: Plan IGN. Other sources studied: [docs/SOURCES.md](docs/SOURCES.md).
+
+## Licence
+
+Code: [EUPL-1.2](LICENSE). Data keeps the licence of its source.

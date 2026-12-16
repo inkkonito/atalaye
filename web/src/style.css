@@ -1,0 +1,26 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --color-sea: #0b3a66;
+  --color-ink: #0c2440;
+  --color-slate: #475d73;
+  --color-mist: #e4ecf2;
+  --color-foam: #f6f9fb;
+  --color-signal: #f6c700;
+}
+
+html, body, #app { height: 100%; }
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: var(--color-mist);
+  overscroll-behavior: none;
+}
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #0f5fb0; outline-offset: 2px; }
+.maplibregl-ctrl-attrib { font: 11px/1.4 var(--font-sans); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

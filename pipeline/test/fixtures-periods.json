@@ -1,0 +1,32 @@
+[
+  {
+    "uri": "https://data.datatourisme.fr/13/ffdc2c9d-5d43-36d5-93ae-dea3bdc3a845",
+    "title": "Cognac G & C Raby",
+    "commune": "16130#Segonzac",
+    "periods": ""
+  },
+  {
+    "uri": "https://data.datatourisme.fr/13/c0e7cfe5-1674-33e3-871f-93c7e2c19563",
+    "title": "La Compagnie de Bouteville - Visite GROUPE",
+    "commune": "16120#Bouteville",
+    "periods": "2026-04-01<->2026-10-31|2026-11-02<->2026-03-31"
+  },
+  {
+    "uri": "https://data.datatourisme.fr/13/a625d955-5e32-3f5c-ab6d-9fb0603bd0e9",
+    "title": "Visite Hennessy | Destination Distillerie",
+    "commune": "16100#Cognac",
+    "periods": "2026-11-01<->2026-12-18|2026-12-19<->2026-12-31|2026-01-18<->2026-03-31"
+  },
+  {
+    "uri": "https://data.datatourisme.fr/23/c3dea10e-fa55-34c7-816b-7dbab14c5129",
+    "title": "Exposition The Wildlife Odyssey, une immersion photographique au cœur des océans",
+    "commune": "64200#Biarritz",
+    "periods": "2026-04-01<->2027-04-30"
+  },
+  {
+    "uri": "https://data.datatourisme.fr/23/e8d14a0d-0b42-359a-a2a0-6c8ece20fbf3",
+    "title": "Hockey sur glace : Anglet Hormadi - Dragons de Rouen",
+    "commune": "64600#Anglet",
+    "periods": "2026-12-30<->2026-12-30"
+  }
+]
