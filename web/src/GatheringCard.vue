@@ -3,14 +3,22 @@ import { computed, onMounted, useTemplateRef, watch } from 'vue'
 import type { Gathering } from '../../pipeline/src/model.ts'
 import CrowdScale from './CrowdScale.vue'
 import FlagIcon from './FlagIcon.vue'
-import { clock, hasEnded, isOn, isTimed, number, type Lang } from './lib.ts'
+import { clock, crowdAt, isTimed, number, presence, type Lang } from './lib.ts'
 import type { Messages } from './i18n.ts'
 
-const props = defineProps<{ gathering: Gathering; neighbours: Gathering[]; day: string; now: number; lang: Lang; t: Messages; timeZone: string }>()
+const props = defineProps<{ gathering: Gathering; neighbours: Gathering[]; day: string; time: number; lang: Lang; t: Messages; timeZone: string }>()
 defineEmits<{ close: []; select: [id: string] }>()
 
 const g = computed(() => props.gathering)
-const time = (iso: string) => clock(iso, props.lang, props.timeZone)
+const hour = (iso: string) => clock(iso, props.lang, props.timeZone)
+const onSite = computed(() => {
+  const at = hour(new Date(props.time).toISOString())
+  if (presence(g.value, props.time) > 0) {
+    const { low, high } = crowdAt(g.value, props.time)
+    return props.t.onSite(at, number(low, props.lang), number(high, props.lang))
+  }
+  return props.time < Date.parse(g.value.start) ? props.t.notYet(at) : props.t.gone(at)
+})
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
 // Screen reader and keyboard users land on the card they just opened.
 const focus = () => heading.value?.focus({ preventScroll: true })
@@ -30,20 +38,17 @@ watch(() => props.gathering.id, focus, { flush: 'post' })
     <p class="mt-1 text-slate">{{ g.venue.name }}</p>
 
     <p class="mt-4 text-lg font-semibold">
-      <span class="first-letter:uppercase inline-block">{{ day }}</span><template v-if="isTimed(g)">, {{ time(g.start) }} {{ t.to }} {{ time(g.end) }}</template>
+      <span class="first-letter:uppercase inline-block">{{ day }}</span><template v-if="isTimed(g)">, {{ hour(g.start) }} {{ t.to }} {{ hour(g.end) }}</template>
     </p>
     <p v-if="!isTimed(g)" class="text-slate">{{ t.allDay }}</p>
     <p v-else-if="g.timeQuality === 'end_assumed'" class="text-slate">{{ t.assumedEnd }}</p>
-    <p v-if="isOn(g, now) || hasEnded(g, now) || g.status === 'full'" class="mt-2 flex gap-2">
-      <span v-if="isOn(g, now)" class="rounded-md bg-signal px-2 py-0.5 font-semibold">{{ t.now }}</span>
-      <span v-if="hasEnded(g, now)" class="rounded-md bg-mist px-2 py-0.5 font-semibold">{{ t.over }}</span>
-      <span v-if="g.status === 'full'" class="rounded-md bg-mist px-2 py-0.5 font-semibold">{{ t.full }}</span>
-    </p>
+    <p v-if="g.status === 'full'" class="mt-2"><span class="rounded-md bg-mist px-2 py-0.5 font-semibold">{{ t.full }}</span></p>
 
     <section class="mt-6">
       <h3 class="text-xl font-bold tabular-nums">{{ t.between(number(g.crowd.low, lang), number(g.crowd.high, lang)) }}</h3>
       <CrowdScale class="mt-3" :crowd="g.crowd" :lang="lang" />
       <p class="text-slate">{{ t.estimated }}</p>
+      <p v-if="isTimed(g)" class="mt-3 rounded-lg bg-mist px-3 py-2 font-medium">{{ onSite }}</p>
     </section>
 
     <section class="mt-5">
@@ -57,7 +62,7 @@ watch(() => props.gathering.id, focus, { flush: 'post' })
       <button
         v-for="n in neighbours" :key="n.id" type="button" class="block min-h-11 py-1 text-left text-sea underline underline-offset-4"
         @click="$emit('select', n.id)"
-      >{{ n.title }}<template v-if="isTimed(n)">, {{ time(n.start) }}</template></button>
+      >{{ n.title }}<template v-if="isTimed(n)">, {{ hour(n.start) }}</template></button>
     </section>
 
     <section class="mt-5">

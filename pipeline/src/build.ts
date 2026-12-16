@@ -1,5 +1,5 @@
 /**
- * Nightly job: writes web/public/data/{date}.geojson and meta.json for today and the next 7 days.
+ * Nightly job: writes web/public/data/{date}.geojson and meta.json from yesterday to 7 days ahead.
  * Usage: npm run build:data [-- --refresh]
  */
 import { createHash } from 'node:crypto'
@@ -18,7 +18,7 @@ import { parseSession, periodUris, type Session } from './normalise/record.ts'
 import { addDays, localParts, occurrence } from './normalise/time.ts'
 import { coreTypes, downloadCsv, readCsv, type CsvRow } from './sources/datatourisme-csv.ts'
 import { fetchRecord } from './sources/fetch-record.ts'
-import { fold } from './text.ts'
+import { fold, mentions } from './text.ts'
 
 const DAYS_AHEAD = 7
 const LARGE_VENUE = 500
@@ -31,11 +31,12 @@ const out = path.join(root, 'web/public/data')
 const { territory, estimation, venues, fixtures } = await loadConfig(root)
 const now = new Date()
 const today = localParts(now, territory.timezone).date
-const window = { start: today, end: addDays(today, DAYS_AHEAD) }
+// Yesterday too: after midnight the map still needs the parties that started the evening before.
+const window = { start: addDays(today, -1), end: addDays(today, DAYS_AHEAD) }
 
 const { file, meta: csv } = await downloadCsv(cache, process.argv.includes('--refresh') ? 0 : MAX_CSV_AGE_MS)
 const toInsee = communeLookup(territory.communes, territory.departement)
-const venueAt = (address: string) => venues.find((v) => v.match.some((m) => fold(address).includes(m)))
+const venueAt = (address: string, insee: string) => venues.find((v) => v.insee === insee && v.match.some((m) => mentions(address, m)))
 
 const rows: { row: CsvRow; insee: string; types: string[]; venue: Venue | undefined }[] = []
 const dropped: Record<string, number> = {}
@@ -50,7 +51,7 @@ const { total, invalid } = await readCsv(file, (row) => {
   for (const p of problems) console.warn(`Period skipped, ${row.Nom_du_POI}: ${p}`)
   if (ranges.some((r) => r.end >= today)) sourceEvents++
   if (!clipToWindow(ranges, window).length) return
-  const venue = venueAt(row.Adresse_postale)
+  const venue = venueAt(row.Adresse_postale, insee)
   const reason = exclusion(row.Nom_du_POI, types, row.Adresse_postale, (venue?.capacity ?? 0) >= LARGE_VENUE)
   if (reason) return drop(reason)
   rows.push({ row, insee, types, venue })

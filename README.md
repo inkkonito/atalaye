@@ -2,7 +2,7 @@
 
 A public map of where people gather in Bayonne, Anglet and Biarritz: why, roughly how many, and until when.
 
-It shows **estimates, never live counts**, and it is **not an operational tool**. What it must and must not do is in [docs/PRD.md](docs/PRD.md).
+It shows **estimates, never live counts**, and it is **not an operational tool**. What it must and must not do is in [docs/PRD.md](docs/PRD.md), and how it estimates is in [docs/METHOD.md](docs/METHOD.md).
 
 ## Run it
 

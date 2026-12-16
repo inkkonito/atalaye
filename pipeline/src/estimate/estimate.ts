@@ -1,5 +1,6 @@
 import type { Estimation, RuleName, Venue } from '../config.ts'
 import type { Gathering } from '../model.ts'
+import { roundCrowd } from './round.ts'
 
 const LABEL: Record<RuleName, { fr: string; en: string }> = {
   seated: { fr: 'une salle assise', en: 'a seated venue' },
@@ -12,11 +13,6 @@ const LABEL: Record<RuleName, { fr: string; en: string }> = {
   fair: { fr: 'un salon, un loto ou une course', en: 'a trade fair, lotto or race' },
   small: { fr: 'une visite ou un atelier en petit groupe', en: 'a small guided visit or workshop' },
   unknown: { fr: 'un événement de ce genre', en: 'an event like this' },
-}
-/** A wide round number is more honest than a precise one. */
-export function roundCrowd(n: number): number {
-  const step = n < 100 ? 10 : n < 1000 ? 50 : n < 10_000 ? 100 : 500
-  return Math.round(n / step) * step
 }
 /** Rounding must not claim more people than the venue holds. */
 function roundWithin(n: number, capacity: number): number {
