@@ -24,6 +24,8 @@ DATATOURISME_API_KEY=$(security find-generic-password -a atalaye -s datatourisme
 
 The map shows the real outline of each place, from the IGN BD TOPO database. They are stored in `data/zones.geojson`. After a change in `data/zones.yaml`, run `npm run zones`.
 
+Areas with many bars are in `data/lively.geojson` (© OpenStreetMap contributors, ODbL). After a change in `data/lively.yaml`, run `npm run lively`. Regular markets are in `data/markets.yaml`, by hand.
+
 Checks: `npm run typecheck`, `npm test`, `npm run test:e2e`.
 
 ## Where to change things

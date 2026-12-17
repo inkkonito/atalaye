@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import type { DayFile, Gathering, Meta } from '../../pipeline/src/model.ts'
+import type { DayFile, Gathering, LivelyFile, Meta } from '../../pipeline/src/model.ts'
 
 /** Fixed data: the tests must not depend on what is on tonight. */
 const base = (over: Partial<Gathering>): Gathering => ({
@@ -24,6 +24,16 @@ const file = (list: Gathering[]): DayFile => ({
   type: 'FeatureCollection',
   features: list.map((g) => ({ type: 'Feature', id: g.id, geometry: { type: 'Point', coordinates: [g.venue.lng, g.venue.lat] }, properties: g })),
 })
+const lively: LivelyFile = {
+  type: 'FeatureCollection', licence: 'ODbL',
+  features: [{
+    type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [[[[-1.475, 43.489], [-1.472, 43.489], [-1.472, 43.492], [-1.475, 43.489]]]] },
+    properties: { id: 'petit-bayonne', name: { fr: 'Petit Bayonne', en: 'Petit Bayonne' }, windows: [
+      { start: '2026-12-19T18:35:00+01:00', end: '2026-12-19T21:35:00+01:00', match: 'Aviron Bayonnais – USA Perpignan' },
+      { start: '2026-12-19T20:00:00+01:00', end: '2026-12-20T02:00:00+01:00', match: null },
+    ] },
+  }],
+}
 const meta: Meta = {
   generatedAt: '2026-12-19T03:00:00.000Z', hiddenBelow: 50, sourceEvents: 600, dropped: {},
   territory: { id: 'pays-basque', name: { fr: 'Côte basque', en: 'Basque coast' }, communes: { '64102': 'Bayonne', '64024': 'Anglet', '64122': 'Biarritz' }, center: [-1.517, 43.487], zoom: 12, timezone: 'Europe/Paris' },
@@ -34,12 +44,27 @@ const meta: Meta = {
 async function open(page: Page, at = '2026-12-19T17:00:00+01:00', url = '/') {
   await page.clock.setFixedTime(new Date(at))
   await page.route('**/data/meta.json', (r) => r.fulfill({ json: meta }))
+  await page.route('**/data/lively.geojson', (r) => r.fulfill({ json: lively }))
   await page.route('**/data/2026-12-19.geojson', (r) => r.fulfill({ json: file(saturday) }))
   await page.route('**/data/2026-12-18.geojson', (r) => r.fulfill({ json: file(friday) }))
   await page.route('**/data/2026-12-20.geojson', (r) => r.fulfill({ json: file([]) }))
   await page.goto(url)
 }
 const row = (page: Page, name: RegExp) => page.getByRole('listitem').getByRole('button', { name })
+
+test('names lively areas in the evening, without a figure and outside the count', async ({ page }) => {
+  await open(page)
+  await expect(page.getByRole('heading', { name: 'Les prochaines sorties' })).toBeVisible()
+  await expect(page.getByText('Quartiers souvent animés')).toHaveCount(0)
+  await open(page, '2026-12-19T18:45:00+01:00')
+  await expect(page.getByRole('heading', { name: 'Quartiers souvent animés' })).toBeVisible()
+  await expect(page.getByText('Jusque vers 21 h 35. Après Aviron Bayonnais – USA Perpignan')).toBeVisible()
+  await open(page, '2026-12-19T22:00:00+01:00')
+  await expect(page.getByText('Jusque vers 2 h')).toBeVisible()
+  await expect(page.getByText('Aucun rassemblement à 22 h')).toBeVisible()
+  await open(page, '2026-12-19T18:00:00+01:00', '/?vue=brief')
+  await expect(page.getByText('Petit Bayonne, de 18 h 35 à 2 h environ. Après Aviron Bayonnais – USA Perpignan.')).toBeVisible()
+})
 
 test('opens on now, hides small events, and the card explains the estimate', async ({ page }) => {
   await open(page)

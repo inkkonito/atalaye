@@ -1,5 +1,5 @@
 import { roundCrowd } from '../../pipeline/src/estimate/round.ts'
-import type { Gathering, Outline } from '../../pipeline/src/model.ts'
+import type { Gathering, LivelyArea, Outline } from '../../pipeline/src/model.ts'
 
 export type Lang = 'fr' | 'en'
 const LOCALE: Record<Lang, string> = { fr: 'fr-FR', en: 'en-GB' }
@@ -65,6 +65,22 @@ export function boundsOf(outline: Outline): [number, number, number, number] {
   const points = outline.flat(2)
   const x = points.map(([lng]) => lng), y = points.map(([, lat]) => lat)
   return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]
+}
+
+const centreOf = (area: LivelyArea) => {
+  const [west, south, east, north] = boundsOf(area.geometry.coordinates)
+  return { lat: (south + north) / 2, lng: (west + east) / 2 }
+}
+export const metresToArea = (from: Place, area: LivelyArea) => metres(from, centreOf(area))
+
+export type LivelyTime = { area: LivelyArea; from: number; until: number; match: string | null }
+/** Areas often busy at some point between two instants, with the match that explains it. Never a figure. */
+export function livelyBetween(areas: LivelyArea[], from: number, to: number): LivelyTime[] {
+  return areas.flatMap((area) => {
+    const windows = area.properties.windows.map((w) => ({ from: Date.parse(w.start), until: Date.parse(w.end), match: w.match })).filter((w) => w.from <= to && from < w.until)
+    if (!windows.length) return []
+    return [{ area, from: Math.min(...windows.map((w) => w.from)), until: Math.max(...windows.map((w) => w.until)), match: windows.find((w) => w.match)?.match ?? null }]
+  })
 }
 
 export type Place = { lat: number; lng: number; label: string }

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { addDays } from '../../pipeline/src/normalise/time.ts'
-import type { Gathering, Meta } from '../../pipeline/src/model.ts'
+import type { Gathering, LivelyArea, Meta } from '../../pipeline/src/model.ts'
 import { makeBrief } from './brief.ts'
 import FlagIcon from './FlagIcon.vue'
 import { useShare } from './share.ts'
 import type { Messages } from './i18n.ts'
-import { clock, dateTime, dayLabel, LEAVE_MS, number, type Lang } from './lib.ts'
+import { clock, dateTime, dayLabel, LEAVE_MS, livelyBetween, number, type Lang } from './lib.ts'
 
-const props = defineProps<{ meta: Meta; date: string; dates: string[]; load: (date: string) => Promise<Gathering[]>; stale: boolean; lang: Lang; t: Messages }>()
+const props = defineProps<{ meta: Meta; date: string; dates: string[]; load: (date: string) => Promise<Gathering[]>; lively: LivelyArea[]; stale: boolean; lang: Lang; t: Messages }>()
 defineEmits<{ close: []; date: [date: string]; open: [gathering: Gathering] }>()
 
 const gatherings = shallowRef<Gathering[]>([])
@@ -17,6 +17,7 @@ const { copied, share } = useShare()
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
 const zone = computed(() => props.meta.territory.timezone)
 const brief = computed(() => makeBrief(gatherings.value, props.date, zone.value))
+const busyAreas = computed(() => livelyBetween(props.lively, brief.value.from, brief.value.to))
 const day = computed(() => dayLabel(props.date, '', props.lang).full)
 const hour = (at: number | string) => clock(new Date(at).toISOString(), props.lang, zone.value)
 const crowd = (c: { low: number; high: number }) => props.t.range(number(c.low, props.lang), number(c.high, props.lang))
@@ -105,6 +106,12 @@ const print = () => window.print()
             </li>
           </ol>
           <p v-if="brief.small" class="border-t border-slate/30 pt-3 text-slate">{{ t.alsoSmall(brief.small) }}</p>
+        </section>
+
+        <section v-if="busyAreas.length" class="mt-7 break-inside-avoid">
+          <h2 class="text-xl font-bold">{{ t.livelyTitle }}</h2>
+          <p class="text-slate">{{ t.livelyHelp }}</p>
+          <p v-for="l in busyAreas" :key="l.area.properties.id" class="mt-1">{{ l.area.properties.name[lang] }}, {{ t.livelyFrom(hour(l.from), hour(l.until)) }}.<template v-if="l.match">{{ ` ${t.afterMatch(l.match)}` }}.</template></p>
         </section>
 
         <section v-if="brief.noHours.length" class="mt-7 break-inside-avoid">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { addDays, zonedIso } from '../../pipeline/src/normalise/time.ts'
-import type { Category, DayFile, Gathering, Meta } from '../../pipeline/src/model.ts'
+import type { Category, DayFile, Gathering, LivelyArea, LivelyFile, Meta } from '../../pipeline/src/model.ts'
 import { CATEGORIES_LIST } from './categories.ts'
 import { eveningDate } from './brief.ts'
 import EveningBrief from './EveningBrief.vue'
@@ -9,7 +9,7 @@ import FlagIcon from './FlagIcon.vue'
 import GatheringCard from './GatheringCard.vue'
 import GatheringRow from './GatheringRow.vue'
 import { messages } from './i18n.ts'
-import { clock, crowdAt, dateTime, dayLabel, isGone, isTimed, localDate, metres, middle, number, peopleAt, presence, type Lang, type Place } from './lib.ts'
+import { clock, crowdAt, dateTime, dayLabel, isGone, isTimed, livelyBetween, localDate, metres, metresToArea, middle, number, peopleAt, presence, type Lang, type Place } from './lib.ts'
 import SearchBox from './SearchBox.vue'
 import TimeBar from './TimeBar.vue'
 
@@ -27,6 +27,7 @@ const t = computed(() => messages[lang.value])
 const meta = shallowRef<Meta>()
 const day = ref('')
 const all = shallowRef<Gathering[]>([])
+const livelyAreas = shallowRef<LivelyArea[]>([])
 const selectedId = ref<string | null>(null)
 const category = ref<Category | null>(null)
 const minSize = ref(50)
@@ -80,6 +81,10 @@ const total = computed(() => {
   const crowds = groups.value.present.map((g) => crowdAt(g, time.value))
   return { low: crowds.reduce((sum, c) => sum + c.low, 0), high: crowds.reduce((sum, c) => sum + c.high, 0) }
 })
+/** Areas with many bars, at the hours they are often busy. Never part of the totals. */
+const lively = computed(() => livelyBetween(livelyAreas.value, time.value, time.value))
+const livelyOnMap = computed(() => lively.value.map((l) => l.area))
+const livelyListed = computed(() => { const from = around.value; return from ? lively.value.filter((l) => metresToArea(from, l.area) <= radius.value) : lively.value })
 const outside = computed(() => !!around.value && !!meta.value && metres(around.value, { lng: meta.value.territory.center[0], lat: meta.value.territory.center[1] }) > COVERED_M)
 const present = computed(() => CATEGORIES_LIST.filter((c) => sized.value.some((g) => g.category === c)))
 const selected = computed(() => all.value.find((g) => g.id === selectedId.value))
@@ -125,6 +130,8 @@ async function start() {
   failed.value = false
   try {
     meta.value = await getJson<Meta>('meta.json')
+    // An extra: without it, the rest still works.
+    livelyAreas.value = await getJson<LivelyFile>('lively.geojson').then((f) => f.features, () => [])
     const asked = query.get('jour')
     day.value = days.value.find((d) => d.date === asked)?.date ?? days.value[0]?.date ?? ''
     if (query.get('vue') === 'brief') briefDate.value = evenings.value.find((d) => d === asked) ?? evenings.value[0] ?? null
@@ -204,7 +211,7 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
 
 <template>
   <EveningBrief
-    v-if="briefDate && meta" :meta="meta" :date="briefDate" :dates="evenings" :load="dayFile" :stale="stale" :lang="lang" :t="t"
+    v-if="briefDate && meta" :meta="meta" :date="briefDate" :dates="evenings" :load="dayFile" :lively="livelyAreas" :stale="stale" :lang="lang" :t="t"
     @close="briefDate = null" @date="briefDate = $event" @open="openFromBrief"
   />
   <div v-else class="flex h-full flex-col md:flex-row-reverse">
@@ -212,7 +219,7 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
       <SearchBox v-if="meta" ref="searchBox" :center="meta.territory.center" :gatherings="all" :t="t" @choose="lookAround" />
       <GatheringMap
         v-if="meta && !mapFailed" :gatherings="visible" :selected-id="selectedId" :center="meta.territory.center" :zoom="meta.territory.zoom"
-        :time="time" :around="around" :radius="radius" :lang="lang" :t="t" @select="select" @failed="mapFailed = true"
+        :time="time" :around="around" :radius="radius" :lively="livelyOnMap" :lang="lang" :t="t" @select="select" @failed="mapFailed = true"
         @point="(at) => lookAround({ ...at, label: t.tappedPoint })"
       />
       <p v-if="mapFailed" role="status" class="p-6 pt-20">{{ t.mapFailed }}</p>
@@ -298,6 +305,17 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
           </section>
           <p v-if="!groups.present.length && !outside" class="px-4 py-2">{{ around ? t.emptyAround : t.empty }}</p>
           <ul class="mt-1"><GatheringRow v-for="g in groups.present" :key="g.id" :gathering="g" :biggest="g.id === biggest" :time="time" :metres="metresTo(g)" :lang="lang" :t="t" :time-zone="zone" @select="select(g.id)" /></ul>
+
+          <section v-if="livelyListed.length" class="px-4 pt-6 pb-1">
+            <h3 class="text-lg font-bold text-dusk">{{ t.livelyTitle }}</h3>
+            <p class="text-slate">{{ t.livelyHelp }}</p>
+            <ul class="mt-2 space-y-2">
+              <li v-for="l in livelyListed" :key="l.area.properties.id">
+                <p class="font-semibold">{{ l.area.properties.name[lang] }}</p>
+                <p class="text-slate">{{ t.livelyUntil(clock(new Date(l.until).toISOString(), lang, zone)) }}<template v-if="l.match">. {{ t.afterMatch(l.match) }}</template></p>
+              </li>
+            </ul>
+          </section>
 
           <template v-for="section in (['later', 'allDay', 'finished'] as const)" :key="section">
             <div v-if="groups[section].length" class="px-4 pt-6 pb-1">
