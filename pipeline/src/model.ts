@@ -4,6 +4,10 @@ export const CATEGORIES = ['concert', 'show', 'sport', 'festival', 'market', 'ex
 /** The interface is bilingual, so reasons are too. */
 const Text = z.object({ fr: z.string().min(1), en: z.string().min(1) })
 
+/** MultiPolygon coordinates: polygons, rings, then [longitude, latitude]. */
+export const Outline = z.array(z.array(z.array(z.tuple([z.number(), z.number()])).min(4)).min(1)).min(1)
+export type Outline = z.infer<typeof Outline>
+
 export const Gathering = z.object({
   id: z.string().min(8),
   title: z.string().min(1),
@@ -14,6 +18,8 @@ export const Gathering = z.object({
     lng: z.number().min(-180).max(180),
     insee: z.string().regex(/^\d[\dAB]\d{3}$/),
     venueId: z.string().optional(),
+    /** Outline of the place. Missing when no open data gives it. */
+    zone: Outline.optional(),
   }),
   start: z.iso.datetime({ offset: true }),
   end: z.iso.datetime({ offset: true }),

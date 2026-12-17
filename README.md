@@ -22,6 +22,8 @@ Events come from the DATAtourisme API when `DATATOURISME_API_KEY` is set ([free 
 DATATOURISME_API_KEY=$(security find-generic-password -a atalaye -s datatourisme-api-key -w) npm run build:data
 ```
 
+The map shows the real outline of each place, from the IGN BD TOPO database. They are stored in `data/zones.geojson`. After a change in `data/zones.yaml`, run `npm run zones`.
+
 Checks: `npm run typecheck`, `npm test`, `npm run test:e2e`.
 
 ## Where to change things

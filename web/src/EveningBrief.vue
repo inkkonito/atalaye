@@ -4,6 +4,7 @@ import { addDays } from '../../pipeline/src/normalise/time.ts'
 import type { Gathering, Meta } from '../../pipeline/src/model.ts'
 import { makeBrief } from './brief.ts'
 import FlagIcon from './FlagIcon.vue'
+import { useShare } from './share.ts'
 import type { Messages } from './i18n.ts'
 import { clock, dateTime, dayLabel, LEAVE_MS, number, type Lang } from './lib.ts'
 
@@ -12,7 +13,7 @@ defineEmits<{ close: []; date: [date: string]; open: [gathering: Gathering] }>()
 
 const gatherings = shallowRef<Gathering[]>([])
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
-const shared = ref(false)
+const { copied, share } = useShare()
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
 const zone = computed(() => props.meta.territory.timezone)
 const brief = computed(() => makeBrief(gatherings.value, props.date, zone.value))
@@ -43,16 +44,6 @@ async function read() {
 watch(() => props.date, read, { immediate: true })
 onMounted(() => heading.value?.focus())
 
-async function share() {
-  const url = location.href
-  if ('share' in navigator && matchMedia('(pointer: coarse)').matches) {
-    await navigator.share({ title: document.title, url }).catch(() => undefined) // closed without sharing
-    return
-  }
-  await navigator.clipboard.writeText(url)
-  shared.value = true
-  setTimeout(() => { shared.value = false }, 3000)
-}
 const print = () => window.print()
 </script>
 
@@ -62,7 +53,7 @@ const print = () => window.print()
       <div class="flex flex-wrap items-center gap-x-2 border-b border-mist py-2 print:hidden">
         <button type="button" class="-ml-3 min-h-11 rounded-full px-3 font-semibold text-sea hover:bg-mist" @click="$emit('close')">{{ t.seeMap }}</button>
         <span class="flex-1" />
-        <button type="button" class="min-h-11 rounded-full px-3 font-semibold text-sea hover:bg-mist" @click="share"><span aria-live="polite">{{ shared ? t.copied : t.share }}</span></button>
+        <button type="button" class="min-h-11 rounded-full px-3 font-semibold text-sea hover:bg-mist" @click="share"><span aria-live="polite">{{ copied ? t.copied : t.share }}</span></button>
         <button type="button" class="-mr-3 min-h-11 rounded-full px-3 font-semibold text-sea hover:bg-mist" @click="print">{{ t.print }}</button>
       </div>
 

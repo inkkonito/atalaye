@@ -9,7 +9,7 @@ import FlagIcon from './FlagIcon.vue'
 import GatheringCard from './GatheringCard.vue'
 import GatheringRow from './GatheringRow.vue'
 import { messages } from './i18n.ts'
-import { clock, dateTime, dayLabel, isGone, isTimed, localDate, metres, middle, number, peopleAt, presence, type Lang, type Place } from './lib.ts'
+import { clock, crowdAt, dateTime, dayLabel, isGone, isTimed, localDate, metres, middle, number, peopleAt, presence, type Lang, type Place } from './lib.ts'
 import SearchBox from './SearchBox.vue'
 import TimeBar from './TimeBar.vue'
 
@@ -18,6 +18,7 @@ const STALE_MS = 36 * 3_600_000
 const COVERED_M = 9_000
 const QUARTER_MS = 15 * 60_000
 const SIZES = [0, 50, 100, 500, 1500]
+const LARGE = 1000
 const RADII = [500, 1000, 3000]
 
 const query = new URLSearchParams(location.search)
@@ -63,13 +64,22 @@ const groups = computed(() => {
   const at = time.value
   const timed = listed.value.filter(isTimed)
   return {
-    present: timed.filter((g) => presence(g, at) > 0).sort((a, b) => peopleAt(b, at) - peopleAt(a, at) || a.start.localeCompare(b.start)),
+    // The next crowd to leave first: that is what changes the streets.
+    present: timed.filter((g) => presence(g, at) > 0).sort((a, b) => Date.parse(a.end) - Date.parse(b.end) || middle(b) - middle(a)),
     later: timed.filter((g) => presence(g, at) === 0 && Date.parse(g.start) > at).sort((a, b) => a.start.localeCompare(b.start) || middle(b) - middle(a)),
     allDay: listed.value.filter((g) => !isTimed(g)).sort((a, b) => middle(b) - middle(a)),
     finished: timed.filter((g) => isGone(g, at)).sort((a, b) => b.end.localeCompare(a.end)),
   }
 })
-const nextExit = computed(() => groups.value.present.filter((g) => Date.parse(g.end) >= time.value).sort((a, b) => a.end.localeCompare(b.end) || middle(b) - middle(a))[0])
+/** The one crowd that stands out, if there is a large one. */
+const biggest = computed(() => {
+  const top = groups.value.present.reduce<Gathering | undefined>((best, g) => (!best || peopleAt(g, time.value) > peopleAt(best, time.value) ? g : best), undefined)
+  return top && peopleAt(top, time.value) >= LARGE ? top.id : null
+})
+const total = computed(() => {
+  const crowds = groups.value.present.map((g) => crowdAt(g, time.value))
+  return { low: crowds.reduce((sum, c) => sum + c.low, 0), high: crowds.reduce((sum, c) => sum + c.high, 0) }
+})
 const outside = computed(() => !!around.value && !!meta.value && metres(around.value, { lng: meta.value.territory.center[0], lat: meta.value.territory.center[1] }) > COVERED_M)
 const present = computed(() => CATEGORIES_LIST.filter((c) => sized.value.some((g) => g.category === c)))
 const selected = computed(() => all.value.find((g) => g.id === selectedId.value))
@@ -202,34 +212,20 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
       <SearchBox v-if="meta" ref="searchBox" :center="meta.territory.center" :gatherings="all" :t="t" @choose="lookAround" />
       <GatheringMap
         v-if="meta && !mapFailed" :gatherings="visible" :selected-id="selectedId" :center="meta.territory.center" :zoom="meta.territory.zoom"
-        :time="time" :around="around" :radius="radius" :label="t.mapLabel" @select="select" @failed="mapFailed = true"
+        :time="time" :around="around" :radius="radius" :lang="lang" :t="t" @select="select" @failed="mapFailed = true"
         @point="(at) => lookAround({ ...at, label: t.tappedPoint })"
       />
       <p v-if="mapFailed" role="status" class="p-6 pt-20">{{ t.mapFailed }}</p>
     </main>
 
-    <div class="flex h-[62dvh] flex-col bg-foam md:h-full md:w-[400px]">
-      <header class="bg-sea px-4 pt-2 pb-4 text-white">
-        <div class="flex items-center justify-between gap-2">
-          <h1 class="text-xl font-extrabold">Atalaye</h1>
-          <div class="flex">
-            <button v-if="day" type="button" class="min-h-11 rounded-full px-3 font-semibold hover:bg-white/15 focus-visible:outline-white" @click="openBrief">{{ t.brief }}</button>
-            <button type="button" class="min-h-11 rounded-full px-3 hover:bg-white/15 focus-visible:outline-white" :aria-expanded="infoOpen" @click="infoOpen = !infoOpen">{{ t.info }}</button>
-            <button type="button" class="-mr-3 min-h-11 rounded-full px-3 hover:bg-white/15 focus-visible:outline-white" :lang="lang === 'fr' ? 'en' : 'fr'" @click="lang = lang === 'fr' ? 'en' : 'fr'">{{ t.otherLang }}</button>
-          </div>
+    <div class="flex h-[60dvh] flex-col bg-foam md:h-full md:w-[400px]">
+      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-mist px-4">
+        <h1 class="text-xl font-extrabold text-sea">Atalaye</h1>
+        <div class="flex text-sea">
+          <button v-if="day" type="button" class="min-h-11 rounded-full px-3 font-semibold hover:bg-mist" @click="openBrief">{{ t.brief }}</button>
+          <button type="button" class="min-h-11 rounded-full px-3 hover:bg-mist" :aria-expanded="infoOpen" @click="infoOpen = !infoOpen">{{ t.info }}</button>
+          <button type="button" class="-mr-3 min-h-11 rounded-full px-3 hover:bg-mist" :lang="lang === 'fr' ? 'en' : 'fr'" @click="lang = lang === 'fr' ? 'en' : 'fr'">{{ t.otherLang }}</button>
         </div>
-        <p class="hidden md:block">{{ t.tagline }}</p>
-        <nav v-if="days.length" :aria-label="t.days" class="grid grid-cols-8 gap-0.5 md:mt-3">
-          <button
-            v-for="d in days" :key="d.date" type="button" :aria-label="`${dayLabel(d.date, today, lang).full}, ${t.gatherings(d.shown)}`"
-            :aria-current="d.date === day ? 'date' : undefined" class="min-h-12 rounded-md text-sm leading-tight focus-visible:outline-white"
-            :class="d.date === day ? 'bg-signal font-bold text-ink' : 'hover:bg-white/15'" @click="chooseDay(d.date)"
-          ><span class="block">{{ dayLabel(d.date, today, lang).name }}</span><span class="block text-lg tabular-nums">{{ dayLabel(d.date, today, lang).number }}</span></button>
-        </nav>
-        <TimeBar
-          v-if="day" :gatherings="visible" :day="day" :time="time" :live="live" :is-today="day === today" :lang="lang" :t="t" :time-zone="zone"
-          @move="chosenTime = $event" @now="chosenTime = null"
-        />
       </header>
       <p v-if="stale && meta" role="alert" class="bg-signal px-4 py-2 font-semibold">{{ t.stale(dateTime(meta.generatedAt, lang, zone)) }}</p>
 
@@ -243,7 +239,7 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
               <a :href="a.url" target="_blank" rel="noopener noreferrer" class="text-sea underline underline-offset-4">{{ a.name }}</a>, {{ a.licence }}. {{ t.updated(dateTime(a.updatedAt, lang, zone)) }}.
             </p>
           </template>
-          <p><a href="https://geoservices.ign.fr/planign" target="_blank" rel="noopener noreferrer" class="text-sea underline underline-offset-4">Plan IGN</a>, IGN.</p>
+          <p><a href="https://geoservices.ign.fr/planign" target="_blank" rel="noopener noreferrer" class="text-sea underline underline-offset-4">Plan IGN, BD TOPO</a>, IGN, Licence Ouverte 2.0.</p>
           <button type="button" class="min-h-11 font-semibold text-sea" @click="infoOpen = false">{{ t.close }}</button>
         </section>
 
@@ -271,13 +267,16 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
             </div>
             <p class="mt-3 font-medium" aria-live="polite">
               <template v-if="outside">{{ t.outside }}</template>
-              <template v-else-if="nextExit">{{ t.nextExit(clock(nextExit.end, lang, zone), nextExit.title, number(nextExit.crowd.low, lang), number(nextExit.crowd.high, lang)) }}</template>
+              <template v-else-if="groups.present.length">{{ t.totalHere(timeLabel, number(total.low, lang), number(total.high, lang)) }}</template>
               <template v-else>{{ t.noExit }}</template>
             </p>
           </section>
 
           <div class="flex items-center justify-between gap-2 pt-2 pr-2 pl-4">
-            <h2 class="text-lg font-bold" aria-live="polite">{{ t.gatherings(groups.present.length) }} {{ t.atTime(timeLabel) }}</h2>
+            <div>
+              <h2 v-if="groups.present.length" class="text-xl leading-tight font-extrabold">{{ t.nextExits }}</h2>
+              <component :is="groups.present.length ? 'p' : 'h2'" :class="groups.present.length ? 'text-slate' : 'text-xl font-extrabold'" aria-live="polite">{{ t.gatherings(groups.present.length) }} {{ t.atTime(timeLabel) }}</component>
+            </div>
             <button type="button" aria-controls="filters" :aria-expanded="filtersOpen" class="min-h-11 shrink-0 rounded-full px-3 font-semibold text-sea hover:bg-mist" @click="filtersOpen = !filtersOpen">{{ t.filters }}{{ filterCount ? ` (${filterCount})` : '' }}</button>
           </div>
           <section v-if="filtersOpen" id="filters" class="border-b border-mist px-4 pt-2 pb-4">
@@ -298,7 +297,7 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
             </div>
           </section>
           <p v-if="!groups.present.length && !outside" class="px-4 py-2">{{ around ? t.emptyAround : t.empty }}</p>
-          <ul><GatheringRow v-for="g in groups.present" :key="g.id" :gathering="g" :time="time" :metres="metresTo(g)" :lang="lang" :t="t" :time-zone="zone" @select="select(g.id)" /></ul>
+          <ul class="mt-1"><GatheringRow v-for="g in groups.present" :key="g.id" :gathering="g" :biggest="g.id === biggest" :time="time" :metres="metresTo(g)" :lang="lang" :t="t" :time-zone="zone" @select="select(g.id)" /></ul>
 
           <template v-for="section in (['later', 'allDay', 'finished'] as const)" :key="section">
             <div v-if="groups[section].length" class="px-4 pt-6 pb-1">
@@ -311,6 +310,10 @@ onBeforeUnmount(() => { clearInterval(timer); removeEventListener('keydown', onK
           <p class="px-4 py-5 text-slate">{{ t.updated(dateTime(meta.generatedAt, lang, zone)) }}. {{ t.sources }}{{ lang === 'fr' ? ' ' : '' }}: {{ meta.attribution.map((a) => a.name).join(', ') }}, IGN.</p>
         </template>
       </div>
+      <TimeBar
+        v-if="day" :gatherings="visible" :days="days" :day="day" :today="today" :time="time" :live="live" :lang="lang" :t="t" :time-zone="zone"
+        @move="chosenTime = $event" @now="chosenTime = null" @day="chooseDay"
+      />
     </div>
   </div>
 </template>

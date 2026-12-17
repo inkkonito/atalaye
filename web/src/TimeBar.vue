@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { zonedIso } from '../../pipeline/src/normalise/time.ts'
-import type { Gathering } from '../../pipeline/src/model.ts'
+import type { Gathering, Meta } from '../../pipeline/src/model.ts'
 import type { Messages } from './i18n.ts'
-import { clock, peopleAt, type Lang } from './lib.ts'
+import { clock, dayLabel, peopleAt, type Lang } from './lib.ts'
 
-const props = defineProps<{ gatherings: Gathering[]; day: string; time: number; live: boolean; isToday: boolean; lang: Lang; t: Messages; timeZone: string }>()
-const emit = defineEmits<{ move: [time: number]; now: [] }>()
+const props = defineProps<{ gatherings: Gathering[]; days: Meta['days']; day: string; today: string; time: number; live: boolean; lang: Lang; t: Messages; timeZone: string }>()
+const emit = defineEmits<{ move: [time: number]; now: []; day: [date: string] }>()
 
 const STEP = 15
 const LAST = 24 * 60 - STEP
+const TICKS = [6, 12, 18]
 const pad = (n: number) => String(n).padStart(2, '0')
 const instant = (minutes: number) => Date.parse(zonedIso(props.day, `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`, props.timeZone))
 const minutes = computed(() => {
@@ -26,22 +27,41 @@ const tide = computed(() => {
   // Square root: a stadium must not flatten everything else.
   return `M0 100 ${points.map((n, i) => `L${((i * STEP) / LAST) * 100} ${100 - 92 * Math.sqrt(n / top)}`).join(' ')} L100 100Z`
 })
-const label = computed(() => clock(new Date(props.time).toISOString(), props.lang, props.timeZone))
+const hour = (time: number) => clock(new Date(time).toISOString(), props.lang, props.timeZone)
+const label = computed(() => hour(props.time))
+const dayText = (date: string) => {
+  const { full } = dayLabel(date, props.today, props.lang)
+  return full.charAt(0).toUpperCase() + full.slice(1)
+}
 </script>
 
 <template>
-  <div class="mt-2 flex items-end gap-3">
-    <div class="relative flex-1">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="block h-8 w-full" aria-hidden="true"><path :d="tide" fill="#6fa3cf" /></svg>
+  <section :aria-label="t.dayAndTime" class="shrink-0 bg-sea px-4 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-white">
+    <div class="flex items-center justify-between gap-3">
+      <div class="relative min-w-0">
+        <select
+          :value="day" :aria-label="t.days" class="min-h-11 w-full appearance-none truncate bg-sea pr-7 font-bold focus-visible:outline-white"
+          @change="emit('day', ($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="d in days" :key="d.date" :value="d.date">{{ dayText(d.date) }}</option>
+        </select>
+        <svg viewBox="0 0 14 14" class="pointer-events-none absolute top-1/2 right-1 size-3.5 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M2 4.500 7 9.500 12 4.500" /></svg>
+      </div>
+      <div class="flex shrink-0 items-baseline gap-3">
+        <button v-if="!live && day === today" type="button" class="min-h-11 underline underline-offset-4 focus-visible:outline-white" @click="emit('now')">{{ t.backToNow }}</button>
+        <span v-else-if="live">{{ t.live }}</span>
+        <output class="text-2xl font-extrabold whitespace-nowrap text-signal tabular-nums">{{ label }}</output>
+      </div>
+    </div>
+    <div class="relative mt-1">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="block h-9 w-full" aria-hidden="true"><path :d="tide" fill="#7fb0dd" /></svg>
       <input
         type="range" min="0" :max="LAST" :step="STEP" :value="minutes" :aria-label="t.time" :aria-valuetext="label" class="tide-slider"
         @input="emit('move', instant(Number(($event.target as HTMLInputElement).value)))"
       />
     </div>
-    <div class="w-24 shrink-0 text-right">
-      <output class="block text-xl leading-tight font-bold tabular-nums">{{ label }}</output>
-      <button v-if="!live && isToday" type="button" class="min-h-7 text-sm underline underline-offset-4 focus-visible:outline-white" @click="emit('now')">{{ t.backToNow }}</button>
-      <span v-else-if="live" class="block min-h-7 text-sm">{{ t.live }}</span>
+    <div class="relative mt-3.5 h-5 text-sm" aria-hidden="true">
+      <span v-for="h in TICKS" :key="h" class="absolute -translate-x-1/2" :style="{ left: `${(h * 6000) / LAST}%` }">{{ hour(instant(h * 60)) }}</span>
     </div>
-  </div>
+  </section>
 </template>

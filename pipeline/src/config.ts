@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { ZoneFile } from './zones/zones.ts'
 
 const Range = z.tuple([z.number(), z.number()])
 const Rule = z.object({ share: Range.optional(), default: Range, hours: z.number().positive() })
@@ -31,6 +32,8 @@ const Territory = z.object({
   map: z.object({ center: Range, zoom: z.number() }), timezone: z.string(),
 })
 export type Territory = z.infer<typeof Territory>
+
+export const loadZones = async (root: string) => ZoneFile.parse(JSON.parse(await readFile(path.join(root, 'data/zones.geojson'), 'utf8')))
 
 export async function loadConfig(root: string) {
   const read = async (file: string): Promise<unknown> => parse(await readFile(path.join(root, file), 'utf8'))

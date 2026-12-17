@@ -18,14 +18,3 @@ export const FLAGS: Record<Category, string> = {
   party: `${bg(INK)}<path d="M0 0 24 24M24 0 0 24" stroke="${YELLOW}" stroke-width="6"/>`,
   other: `${bg(BLUE)}<rect y="8" width="24" height="8" fill="${YELLOW}"/>`,
 }
-
-export const FLAG_COLOUR: Record<Category, string> = {
-  concert: BLUE, show: RED, sport: BLUE, festival: RED, market: RED, exhibition: BLUE, conference: INK, party: INK, other: BLUE,
-}
-
-/** `size` is in real pixels: the map asks for twice the display size, for sharp screens. */
-export const flagSvg = (category: Category, size = 24) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 28 28" width="${size}" height="${size}">` +
-  `<defs><clipPath id="c-${category}"><circle cx="12" cy="12" r="12"/></clipPath></defs>` +
-  `<circle cx="12" cy="12" r="14" fill="#fff"/><g clip-path="url(#c-${category})">${FLAGS[category]}</g>` +
-  `<circle cx="12" cy="12" r="12" fill="none" stroke="${INK}" stroke-width="1.2"/></svg>`

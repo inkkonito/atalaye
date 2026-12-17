@@ -111,3 +111,9 @@ OpenStreetMap has 134 bars and pubs and 6 nightclubs in a box slightly wider tha
 ### Private parties
 
 No source, and none wanted. They are not announced publicly, and locating them would mean using data about individuals, which the PRD rules out.
+
+## Outlines of places (17 December 2026)
+
+[BD TOPO](https://geoservices.ign.fr/bdtopo), from IGN, Licence Ouverte 2.0, no key. It covers all of France, so it scales. `npm run zones` reads the shapes of the three towns into `data/zones.geojson`: 174 named places taken as they are, and 35 set by hand in `data/zones.yaml`.
+
+It is not read every night: the shapes rarely change, and a wrong one needs a person to spot it. The official outline of Stade Jean Dauger includes the training grounds, for example.
