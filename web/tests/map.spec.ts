@@ -5,7 +5,7 @@ import type { DayFile, Gathering, Meta } from '../../pipeline/src/model.ts'
 /** Fixed data: the tests must not depend on what is on tonight. */
 const base = (over: Partial<Gathering>): Gathering => ({
   id: 'match-0001', title: 'Aviron Bayonnais – USA Perpignan', category: 'sport',
-  venue: { name: 'Stade Jean Dauger', lat: 43.48545, lng: -1.4794, insee: '64102', venueId: 'jean-dauger' },
+  venue: { name: 'Stade Jean Dauger', lat: 43.48545, lng: -1.4794, insee: '64102', venueId: 'jean-dauger', zone: [[[[-1.4802, 43.4849], [-1.4786, 43.4849], [-1.4786, 43.486], [-1.4802, 43.486], [-1.4802, 43.4849]]]] },
   start: '2026-12-19T16:35:00+01:00', end: '2026-12-19T18:35:00+01:00', timeQuality: 'end_assumed',
   crowd: { low: 6800, high: 13000, confidence: 'medium', method: 'capacity', reasons: [{ fr: 'Environ 13 571 places.', en: 'About 13,571 places.' }] },
   status: 'scheduled', sources: [{ name: 'lnr.fr', url: 'https://top14.lnr.fr/', licence: 'x', fetchedAt: '2026-12-19T03:00:00Z' }], ...over,
@@ -43,14 +43,17 @@ const row = (page: Page, name: RegExp) => page.getByRole('listitem').getByRole('
 
 test('opens on now, hides small events, and the card explains the estimate', async ({ page }) => {
   await open(page)
-  await expect(page.getByRole('heading', { name: '1 rassemblement à 17 h' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Les prochaines sorties' })).toBeVisible()
+  await expect(page.getByText('1 rassemblement à 17 h')).toBeVisible()
+  await expect(row(page, /Perpignan/)).toContainText(/18 h 35\s*fin supposée/)
   await expect(row(page, /Visite guidée/)).toHaveCount(0)
   await row(page, /Perpignan/).click()
   await expect(page.getByRole('heading', { name: 'Aviron Bayonnais – USA Perpignan' })).toBeFocused()
   await expect(page.getByText(/Entre 6.800 et 13.000 personnes/)).toBeVisible()
   await expect(page.getByText('Environ 13 571 places.')).toBeVisible()
   await expect(page.getByText(/À 17 h, environ 6.800 à 13.000 personnes sur place/)).toBeVisible()
-  await expect(page.getByText('Fin supposée')).toBeVisible()
+  await expect(page.getByText('Sortie de 18 h 35 à 19 h 05')).toBeVisible()
+  await expect(page.getByText(/^Fin supposée/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'lnr.fr' })).toHaveAttribute('href', 'https://top14.lnr.fr/')
   await page.keyboard.press('Escape')
   await expect(row(page, /Perpignan/)).toBeFocused()
@@ -73,7 +76,7 @@ test('the slider moves the crowd through the day, with the keyboard too', async 
 
 test('after midnight, the party from the evening before is still there', async ({ page }) => {
   await open(page, '2026-12-19T00:30:00+01:00')
-  await expect(page.getByRole('heading', { name: '1 rassemblement à 0 h 30' })).toBeVisible()
+  await expect(page.getByText('1 rassemblement à 0 h 30')).toBeVisible()
   await row(page, /Nuit au casino/).click()
   await expect(page.getByText(/Vendredi 18 décembre/i)).toBeVisible()
 })
@@ -98,7 +101,7 @@ test('around an address: nearby crowds, next exit, distance', async ({ page }) =
   await page.getByRole('button', { name: /12 Avenue Maréchal Foch/ }).click()
   expect(asked).toContain('q=12+avenue+foch')
   await expect(page.getByRole('heading', { name: 'À proximité : 12 Avenue Maréchal Foch, Bayonne' })).toBeVisible()
-  await expect(page.getByText(/Prochaine sortie vers 18 h 35 : Aviron Bayonnais/)).toBeVisible()
+  await expect(page.getByText(/À 17 h, environ 6.800 à 13.000 personnes au total/)).toBeVisible()
   await expect(row(page, /Perpignan/)).toContainText('600 m')
   await page.getByRole('button', { name: '500 m' }).click()
   await expect(page.getByText(/Rien d’annoncé ici à cette heure/)).toBeVisible()
@@ -136,7 +139,7 @@ test('small events appear on request; events without hours are listed apart', as
 test('another day, English, and an empty day', async ({ page }) => {
   await open(page)
   await page.getByRole('button', { name: 'English' }).click()
-  await page.getByRole('button', { name: /Sunday.* 20 December/ }).click()
+  await page.getByLabel('Choose a day').selectOption({ label: 'Sunday 20 December' })
   await expect(page.getByText(/Nothing at this time in our sources/)).toBeVisible()
   await expect(page).toHaveURL(/lang=en&jour=2026-12-20/)
 })
@@ -173,7 +176,7 @@ test('old data is announced, and a failed load can be retried', async ({ page })
   await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible()
 })
 
-test('tapping a circle opens its card, tapping elsewhere looks around, and the page does not scroll', async ({ page }) => {
+test('tapping a place opens its card, tapping elsewhere looks around, and the page does not scroll', async ({ page }) => {
   const style = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e4ecf2' } }] }
   await page.route('https://data.geopf.fr/**', (r) => r.fulfill({ json: style }))
   await open(page, undefined, '/?e=match-0001')

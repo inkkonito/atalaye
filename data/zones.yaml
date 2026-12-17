@@ -1,0 +1,43 @@
+# Outline of the places where people gather, from the IGN BD TOPO database (Licence Ouverte 2.0).
+# After a change here: npm run zones, then check the outline on an aerial photo (done for all on 17 December 2026). It writes data/zones.geojson.
+# Squares, esplanades, churches, stadiums… with an official name need no entry: the script takes them all.
+# An entry is for a hall known only as a building, or when the official outline is too wide.
+#   venue: id in venues.yaml. Otherwise insee + match, read like the ones in venues.yaml.
+#   ids: BD TOPO identifiers (cleabs). hull: one outline around all of them.
+# No outline confirmed, so a dashed circle: colisee, bellevue, ilbarritz, trinquet-moderne (two candidates).
+- { venue: gare-du-midi, ids: [BATIMENT0000000332355541] }
+- { venue: casino-biarritz, ids: [BATIMENT0000000332357462] }
+- { venue: michel-portal, hull: true, ids: [BATIMENT0000000332683014, BATIMENT0000000332683015] } # hall and entrance: the town hall is around them
+- { venue: luna-negra, ids: [BATIMENT0000000332689563] }
+- { venue: quintaou-petite, ids: [SURFACTI0000002479682541] }
+- { venue: quintaou, ids: [SURFACTI0000002479682541] }
+- { venue: iraty, ids: [SURFACTI0000000228388645] }
+- { venue: arenes, ids: [SURFACTI0000000315093188] }
+- { venue: prohibido, ids: [BATIMENT0000000332349309] }
+- { venue: la-barre, ids: [BATIMENT0000000332203570] }
+# The official outline of the stadium includes the training grounds: main pitch and stands only.
+- { venue: jean-dauger, hull: true, ids: [TERRSPOR0000000025119940, BATIMENT0000000330102844, BATIMENT0000000332689429, BATIMENT0000000332689430, BATIMENT0000002333715554, BATIMENT0000002491933487] }
+- { venue: jai-alai, ids: [SURFACTI0000000320302588] }
+- { venue: laroquette, ids: [BATIMENT0000000332346038] }
+- { venue: aguilera, hull: true, ids: [BATIMENT0000000332358729, BATIMENT0000000332358750, BATIMENT0000000332358751, BATIMENT0000000332358429] }
+- { venue: didier-deschamps, ids: [SURFACTI0000000025032897] }
+- { venue: lauga, ids: [SURFACTI0000000324785358] }
+- { venue: saint-jean, ids: [BATIMENT0000000332186335] }
+- { venue: stade-saint-jean, ids: [SURFACTI0000000025032906] }
+- { venue: plaza-berri, ids: [SURFACTI0000002206701137] }
+- { venue: fronton-mazon, ids: [SURFACTI0000002330956988] }
+- { venue: haitz-pean, ids: [BATIMENT0000000332186807] }
+- { venue: hippodrome, ids: [SURFACTI0000000025032907] }
+- { venue: stade-saint-martin, ids: [SURFACTI0000002001998976] }
+- { venue: ffpb, ids: [BATIMENT0000000332683843] }
+- { venue: el-hogar, ids: [SURFACTI0000000324450900] }
+- { venue: negresse, ids: [SURFACTI0000002100288064] }
+- { venue: floride, ids: [SURFACTI0000000324785395] }
+- { venue: pignada, ids: [BATIMENT0000000332200932] }
+- { venue: notary, ids: [SURFACTI0000002100287834] }
+- { venue: piscine-bayonne, ids: [SURFACTI0000000025032896] }
+- { insee: '64122', match: [les halles, place sobradiel], ids: [SURFACTI0000000025033314] }
+- { insee: '64122', match: [jardin public], ids: [SURFACTI0000000025033878] }
+- { insee: '64024', match: [esplanade quintaou], ids: [SURFACTI0000000025033844] }
+- { insee: '64122', match: [la rhapsodie], ids: [BATIMENT0000000332349456] }
+- { insee: '64024', match: [ecuries de baroja], ids: [BATIMENT0000000332187188] }

@@ -17,6 +17,14 @@ The shares and ranges are in `data/estimation.yaml`. They are starting guesses, 
 - An event that runs past midnight stays visible the next day until everyone should have left.
 - The curve above the slider uses a square-root scale, so that a full stadium does not hide the rest of the day.
 
+## On the map
+
+- The shape is the real outline of the place: a building, a square, or the main pitch and stands of a stadium. It comes from the IGN BD TOPO database. Halls and stadiums were checked one by one on aerial photos.
+- The shape shows the place, not the crowd: people in the streets around it are not drawn.
+- The shade shows the crowd: under 500 people, under 3,000, and above. The range is written next to the place. Where labels would overlap, the largest crowds keep theirs, and the others appear when zooming in.
+- A dashed circle means that no open data gives the outline. Its size means nothing.
+- The PRD asked for circles sized by crowd and coloured by category. This replaces them since 17 December 2026.
+
 ## What is left out
 
 Cancelled events, events for children only, and political, union or religious gatherings never reach the published files. An event without one clear place is dropped too.

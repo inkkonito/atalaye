@@ -1,5 +1,5 @@
 import { roundCrowd } from '../../pipeline/src/estimate/round.ts'
-import type { Gathering } from '../../pipeline/src/model.ts'
+import type { Gathering, Outline } from '../../pipeline/src/model.ts'
 
 export type Lang = 'fr' | 'en'
 const LOCALE: Record<Lang, string> = { fr: 'fr-FR', en: 'en-GB' }
@@ -32,7 +32,7 @@ export const dateTime = (iso: string, lang: Lang, timeZone: string) =>
   new Intl.DateTimeFormat(LOCALE[lang], { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 
 /** People arrive over the 45 minutes before the start and leave over the 30 minutes after the end. */
-const ARRIVE_MS = 45 * 60_000
+export const ARRIVE_MS = 45 * 60_000
 export const LEAVE_MS = 30 * 60_000
 
 /** Share of the peak crowd present at an instant, from 0 to 1. Events without hours are never counted. */
@@ -51,13 +51,20 @@ export function crowdAt(g: Gathering, at: number): { low: number; high: number }
   return share === 1 ? g.crowd : { low: roundCrowd(g.crowd.low * share), high: Math.max(10, roundCrowd(g.crowd.high * share)) }
 }
 
-/** Circle radius in pixels at zoom 12: grows smoothly between the display bands. */
-export function radiusFor(people: number): number {
-  const stops = [[10, 10], [50, 15], [100, 20], [500, 31], [1500, 43], [5000, 56], [15000, 68]] as const
-  const n = Math.min(Math.max(people, 10), 15000)
-  const i = Math.max(1, stops.findIndex(([at]) => n <= at))
-  const [from = stops[0], to = stops[1]] = [stops[i - 1], stops[i]]
-  return from[1] + ((to[1] - from[1]) * Math.log(n / from[0])) / Math.log(to[0] / from[0])
+/** Three shades on the map: under 500 people, under 3,000, and above. */
+export const shade = (people: number): 1 | 2 | 3 => (people < 500 ? 1 : people < 3000 ? 2 : 3)
+
+const M_PER_DEGREE = 111_200
+/** A circle drawn as an outline, for the map. */
+export const circle = ({ lat, lng }: { lat: number; lng: number }, metres: number): Outline => [[Array.from({ length: 65 }, (_, i): [number, number] => {
+  const angle = (i / 32) * Math.PI
+  return [lng + (metres * Math.cos(angle)) / (M_PER_DEGREE * Math.cos((lat * Math.PI) / 180)), lat + (metres * Math.sin(angle)) / M_PER_DEGREE]
+})]]
+/** West, south, east, north. */
+export function boundsOf(outline: Outline): [number, number, number, number] {
+  const points = outline.flat(2)
+  const x = points.map(([lng]) => lng), y = points.map(([, lat]) => lat)
+  return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]
 }
 
 export type Place = { lat: number; lng: number; label: string }

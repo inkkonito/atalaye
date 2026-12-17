@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Gathering } from '../../pipeline/src/model.ts'
-import { crowdAt, distance, isGone, metres, presence, radiusFor } from './lib.ts'
+import { crowdAt, distance, isGone, metres, presence, shade, circle, boundsOf } from './lib.ts'
 
 const show: Gathering = {
   id: 'show-0001', title: 'Show', category: 'show', venue: { name: 'Gare du Midi', lat: 43.479, lng: -1.557, insee: '64122' },
@@ -21,10 +21,13 @@ describe('presence', () => {
     expect(isGone(show, at('2027-01-01T03:30:00+01:00'))).toBe(true)
   })
 })
-it('circles grow with the crowd and stay within bounds', () => {
-  const sizes = [0, 10, 49, 50, 99, 100, 500, 4999, 5000, 15000, 90000].map(radiusFor)
-  expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
-  expect([sizes[0], sizes.at(-1)]).toEqual([10, 68])
+it('three shades of crowd', () => expect([10, 499, 500, 2999, 3000, 13000].map(shade)).toEqual([1, 1, 2, 2, 3, 3]))
+it('draws a closed circle of the right size', () => {
+  const outline = circle({ lat: 43.48, lng: -1.55 }, 500)
+  const [west, south, east, north] = boundsOf(outline)
+  expect(metres({ lat: 43.48, lng: west }, { lat: 43.48, lng: east })).toBeCloseTo(1000, -1)
+  expect(metres({ lat: south, lng: -1.55 }, { lat: north, lng: -1.55 })).toBeCloseTo(1000, -1)
+  expect(outline[0]?.[0]?.[0]?.[0]).toBeCloseTo(outline[0]?.[0]?.at(-1)?.[0] ?? 0)
 })
 it('measures and writes distances', () => {
   expect(metres({ lat: 43.48545, lng: -1.4794 }, { lat: 43.4818, lng: -1.53775 })).toBeGreaterThan(4600)

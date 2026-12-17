@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { classify } from './classify/rules.ts'
-import { loadConfig, type Venue } from './config.ts'
+import { loadConfig, loadZones, type Venue } from './config.ts'
 import { dedupe } from './dedupe/dedupe.ts'
 import { estimate } from './estimate/estimate.ts'
 import { exclusion } from './exclude/exclude.ts'
@@ -19,6 +19,7 @@ import { readApi } from './sources/datatourisme-api.ts'
 import { readFiles } from './sources/datatourisme-files.ts'
 import { countUpcoming, isBroken, type EventSource, type SourceEvent } from './sources/event-source.ts'
 import { fold, mentions } from './text.ts'
+import { zoneFor } from './zones/zones.ts'
 
 const DAYS_AHEAD = 7
 const LARGE_VENUE = 500
@@ -29,6 +30,7 @@ const root = path.resolve(import.meta.dirname, '../..')
 const cache = path.join(root, '.cache/datatourisme')
 const out = path.join(root, 'web/public/data')
 const { territory, estimation, venues, fixtures } = await loadConfig(root)
+const zones = await loadZones(root)
 const now = new Date()
 const today = localParts(now, territory.timezone).date
 // Yesterday too: after midnight the map still needs the parties that started the evening before.
@@ -89,13 +91,14 @@ for (const { event, venue } of kept) {
   const title = event.title.replace(/\s+/g, ' ').replace(/\s*-\s*complet\s*$/i, '').trim()
   const { category, rule } = classify(title, event.types, venue)
   const crowd = estimate(rule, venue, full, estimation)
+  const zone = zoneFor({ ...event, venueId: venue?.id }, zones)
   for (const s of sessions) {
     for (const range of clipToWindow([{ start: s.startDate, end: s.endDate }], window)) {
       for (const day of eachDay(range)) {
         gatherings.push({
           id: idOf(event.uri, day, s.startTime ?? ''),
           title, category, crowd,
-          venue: { name: venue?.name ?? event.address, lat: event.lat, lng: event.lng, insee: event.insee, ...(venue && { venueId: venue.id }) },
+          venue: { name: venue?.name ?? event.address, lat: event.lat, lng: event.lng, insee: event.insee, ...(venue && { venueId: venue.id }), ...(zone && { zone }) },
           ...occurrence(day, s.startTime, s.endTime, estimation.rules[rule].hours, territory.timezone),
           status: full ? 'full' : 'scheduled',
           sources: [{ name: `DATAtourisme, ${event.creator}`, url: event.uri, licence: LICENCE, fetchedAt: source.fetchedAt }],
@@ -109,12 +112,13 @@ if (failures > kept.length / 5) throw new Error(`${failures} of ${kept.length} r
 for (const club of fixtures) {
   const venue = venues.find((v) => v.id === club.venue)
   if (!venue?.lat || !venue.lng) throw new Error(`fixtures.yaml: venue "${club.venue}" needs an entry with lat and lng in venues.yaml`)
+  const zone = zoneFor({ lat: venue.lat, lng: venue.lng, address: venue.name, insee: venue.insee, venueId: venue.id }, zones)
   for (const match of club.matches.filter((m) => m.date >= window.start && m.date <= window.end)) {
     gatherings.push({
       id: idOf(club.source, match.date, match.against),
       title: `${club.home}\u00a0– ${match.against}`,
       category: 'sport',
-      venue: { name: venue.name, lat: venue.lat, lng: venue.lng, insee: venue.insee, venueId: venue.id },
+      venue: { name: venue.name, lat: venue.lat, lng: venue.lng, insee: venue.insee, venueId: venue.id, ...(zone && { zone }) },
       ...occurrence(match.date, match.time ?? null, null, estimation.rules.sport.hours, territory.timezone),
       crowd: estimate('sport', venue, false, estimation),
       status: 'scheduled',
@@ -147,5 +151,7 @@ await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 for (const d of days) await writeFile(path.join(out, `${d.date}.geojson`), JSON.stringify(d.geojson))
 await writeFile(metaFile, JSON.stringify(meta))
+const places = new Map(days.flatMap((d) => d.geojson.features).map(({ properties: g }) => [g.venue.name, !!g.venue.zone]))
 console.table(meta.days)
+console.log(`${[...places.values()].filter(Boolean).length} of ${places.size} places have an outline`)
 console.log({ source: source.name, dropped, failures, sourceEvents })
