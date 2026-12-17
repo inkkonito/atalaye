@@ -48,6 +48,23 @@ export const DayFile = z.object({
 })
 export type DayFile = z.infer<typeof DayFile>
 
+/** Areas with many bars, and when they are often busy. No figure: nobody counts people there. */
+export const LivelyFile = z.object({
+  type: z.literal('FeatureCollection'),
+  licence: z.string(),
+  features: z.array(z.object({
+    type: z.literal('Feature'),
+    properties: z.object({
+      id: z.string(), name: Text,
+      /** match: the match that ends when the window starts. */
+      windows: z.array(z.object({ start: z.iso.datetime({ offset: true }), end: z.iso.datetime({ offset: true }), match: z.string().nullable() })),
+    }),
+    geometry: z.object({ type: z.literal('MultiPolygon'), coordinates: Outline }),
+  })),
+})
+export type LivelyFile = z.infer<typeof LivelyFile>
+export type LivelyArea = LivelyFile['features'][number]
+
 export const Meta = z.object({
   generatedAt: z.iso.datetime(),
   territory: z.object({ id: z.string(), name: Text, communes: z.record(z.string(), z.string()).default({}), center: z.tuple([z.number(), z.number()]), zoom: z.number(), timezone: z.string() }),

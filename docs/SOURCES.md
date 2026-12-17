@@ -117,3 +117,21 @@ No source, and none wanted. They are not announced publicly, and locating them w
 [BD TOPO](https://geoservices.ign.fr/bdtopo), from IGN, Licence Ouverte 2.0, no key. It covers all of France, so it scales. `npm run zones` reads the shapes of the three towns into `data/zones.geojson`: 174 named places taken as they are, and 35 set by hand in `data/zones.yaml`.
 
 It is not read every night: the shapes rarely change, and a wrong one needs a person to spot it. The official outline of Stade Jean Dauger includes the training grounds, for example.
+
+## Markets and bars (17 December 2026)
+
+- **Markets:** `data/markets.yaml`, kept by hand. Hours come from the pages of [Biarritz](https://www.biarritz.fr/cadre-de-vie-bizi-ingurunea/au-quotidien/mes-commerces), [Bayonne](https://www.bayonne.fr/cest-a-bayonne/shopping/les-halles-de-bayonne) and [Anglet](https://www.anglet.fr/sorties/agendas/detail-dun-agenda/actualites/marche-de-noel-franco-allemand-5/). For the halls of the 5 Cantons, no town page was found: hours come from the [Guide du Pays basque](https://www.guide-du-paysbasque.com/fr/selon-mes-envies/gourmande/article-une-delicieuse-experience-aux-halles-des-cinq-cantons-a-anglet-89.html). One older listing puts the Saint-Martin market on another street.
+- **Check again when the works end:** the halls of Bayonne are in temporary buildings on Esplanade Roland-Barthes.
+- **Bars:** OpenStreetMap, ODbL. `npm run lively` writes `data/lively.geojson`, which stays in its own file because of that licence. The main server refuses scripts and the two mirrors are often down, so the script also accepts a saved answer. Today's file comes from one.
+
+## Live attendance (17 December 2026)
+
+Checked because the map only has announced events. No free, open and live headcount was found for the three towns.
+
+| Source | What it gives | Decision |
+| --- | --- | --- |
+| [Orange Population Density](https://docs.developer.orange.com/network-apis/api-catalog/population-density-data/fr/0.3/getting-started) | People per square of about 110 by 150 m, anonymous, per half hour, all of France. **Not live:** measured data up to the day before, forecasts from today to one month ahead. [0.021 euro](https://docs.developer.orange.com/network-apis/api-catalog/population-density-data/fr/current/cost-calculator) before VAT per square and half hour: 0.32 for central Bayonne, 125 for the whole coast. The [Bouches-du-Rhône fire service](https://www.lemondeinformatique.fr/actualites/lireamp-colonel-marc-dumas-sdis-13--nous-devons-anticiper-la-quantite-de-population-sur-un-lieu-d-intervention-81238.html) had half-hourly data in 2020, through another Orange offer without a public price | Skip: too expensive (decided 17 December 2026) |
+| [BestTime](https://besttime.app/subscription/pricing) | How busy a venue is compared with its usual level, in percent, not people. From 29 dollars a month | Skip: no headcount, coverage here not checked |
+| Google Popular Times | No official API found | Skip: would need scraping |
+| [Affluences](https://affluences.com/fr/legal) | Forecasts for the halls of the 5 Cantons | Skip: terms forbid reuse |
+| [Txik Txak](https://transport.data.gouv.fr/datasets/offre-transport-du-reseau-txik-txak) | Live bus delays and alerts, open data. Not the number of passengers | Possible: alerts could show streets closed by an event |

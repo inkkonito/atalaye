@@ -2,14 +2,14 @@
 import { Map as MapLibre, NavigationControl, setWorkerUrl, type GeoJSONSource, type LineLayerSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { FeatureCollection } from 'geojson'
-import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import type { Gathering } from '../../pipeline/src/model.ts'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import type { Gathering, LivelyArea } from '../../pipeline/src/model.ts'
 import type { Messages } from './i18n.ts'
 import { boundsOf, circle, crowdAt, middle, number, peopleAt, presence, shade, type Lang, type Place } from './lib.ts'
 
 const props = defineProps<{
   gatherings: Gathering[]; selectedId: string | null; center: [number, number]; zoom: number; time: number; lang: Lang; t: Messages
-  around: Place | null; radius: number
+  around: Place | null; radius: number; lively: LivelyArea[]
 }>()
 const emit = defineEmits<{ select: [id: string | null]; point: [at: { lat: number; lng: number }]; failed: [] }>()
 
@@ -19,6 +19,8 @@ const PLACE_NAMES = 'toponyme_localite_ponc'
 const REPEATED = 'toponyme localite importance 2 capitale'
 const FONT = "700 14px 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif"
 const SHADES = { 1: '#4f93d4', 2: '#1f6fbe', 3: '#0b3a66' }
+/** Areas with many bars. Not a blue: it says nothing about how many people are there. */
+const LIVELY = '#7b3f98'
 /** Half the size of the dashed circle used when no open data gives the outline of a place. */
 const UNKNOWN_M = 75
 /** On the whole coast a hall is a few pixels wide: a finger needs more. */
@@ -26,6 +28,10 @@ const FINGER_PX = 14
 const box = useTemplateRef<HTMLDivElement>('box')
 let map: MapLibre | undefined
 let ready = false
+/** On a phone the credits take the whole width: they fold behind their button after a moment, and the legend comes in. */
+const CREDITS_MS = 5000
+const legend = ref(true)
+let credits: ReturnType<typeof setTimeout> | undefined
 /** Layer of the IGN style that draws the sea, rivers and lakes: grey, almost like the land. */
 const WATER = 'hydro surfacique'
 
@@ -64,6 +70,42 @@ const area = (): FeatureCollection => ({
   features: props.around ? [{ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: circle(props.around, props.radius) } }] : [],
 })
 
+const livelyShapes = (): FeatureCollection => ({
+  type: 'FeatureCollection',
+  features: props.lively.map(({ geometry }) => ({ type: 'Feature', properties: {}, geometry })),
+})
+const livelyLabels = (target: MapLibre): FeatureCollection => ({
+  type: 'FeatureCollection',
+  features: props.lively.map(({ geometry }) => {
+    const [west, south, east, north] = boundsOf(geometry.coordinates)
+    return { type: 'Feature', geometry: { type: 'Point', coordinates: [(west + east) / 2, (south + north) / 2] }, properties: { image: livelyImage(target, props.t.livelyShort) } }
+  }),
+})
+/** Plain text without a box, so that it does not look like a crowd. */
+function livelyImage(target: MapLibre, text: string): string {
+  const name = `lively ${text}`
+  if (target.hasImage(name)) return name
+  const [ratio, height] = [2, 20]
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d')
+  if (!context) return ''
+  context.font = FONT
+  const width = Math.ceil(context.measureText(text).width) + 6
+  canvas.width = width * ratio
+  canvas.height = height * ratio
+  context.scale(ratio, ratio)
+  context.font = FONT
+  context.textBaseline = 'middle'
+  context.lineJoin = 'round'
+  context.strokeStyle = '#fff'
+  context.lineWidth = 4
+  context.strokeText(text, 3, height / 2)
+  context.fillStyle = LIVELY
+  context.fillText(text, 3, height / 2)
+  target.addImage(name, context.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: ratio })
+  return name
+}
+
 /** Labels are drawn here, in the app's own font: the background map only has its own. */
 function labelImage(target: MapLibre, text: string, dark: boolean): string {
   const name = `label ${dark} ${text}`
@@ -100,6 +142,8 @@ const refresh = () => {
   map.getSource<GeoJSONSource>('outlines')?.setData(outlines())
   map.getSource<GeoJSONSource>('labels')?.setData(labels(map))
   map.getSource<GeoJSONSource>('area')?.setData(area())
+  map.getSource<GeoJSONSource>('lively')?.setData(livelyShapes())
+  map.getSource<GeoJSONSource>('lively-labels')?.setData(livelyLabels(map))
 }
 
 function idAt(target: MapLibre, { x, y }: { x: number; y: number }): string | undefined {
@@ -118,13 +162,22 @@ onMounted(() => {
     map = new MapLibre({
       container: box.value, style: STYLE, center: props.center, zoom: desktop ? props.zoom : props.zoom - 0.9,
       minZoom: 9, maxZoom: 18, dragRotate: false, pitchWithRotate: false,
-      attributionControl: { compact: true, customAttribution: ['© IGN', 'DATAtourisme'] },
+      attributionControl: { compact: true, customAttribution: ['© IGN', 'DATAtourisme', '© OpenStreetMap'] },
     })
   } catch {
     emit('failed') // no WebGL: the list still works
     return
   }
   const current = map
+  if (!desktop) {
+    legend.value = false
+    credits = setTimeout(() => {
+      const open = box.value?.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')
+      open?.classList.remove('maplibregl-compact-show')
+      open?.removeAttribute('open')
+      legend.value = true
+    }, CREDITS_MS)
+  }
   current.touchZoomRotate.disableRotation()
   if (desktop) current.addControl(new NavigationControl({ showCompass: false }), 'top-right')
   current.once('error', () => { if (!ready) emit('failed') })
@@ -146,6 +199,8 @@ onMounted(() => {
     current.addSource('area', { type: 'geojson', data: area() })
     current.addLayer({ id: 'area', type: 'fill', source: 'area', paint: { 'fill-color': '#f6c700', 'fill-opacity': 0.12 } }, names)
     current.addLayer({ id: 'area-edge', type: 'line', source: 'area', paint: { 'line-color': '#0c2440', 'line-width': 2, 'line-dasharray': [2, 2] } }, names)
+    current.addSource('lively', { type: 'geojson', data: livelyShapes() })
+    current.addLayer({ id: 'lively', type: 'fill', source: 'lively', paint: { 'fill-color': LIVELY, 'fill-opacity': 0.28 } }, names)
     current.addSource('outlines', { type: 'geojson', data: outlines() })
     current.addLayer({
       id: 'outline', type: 'fill', source: 'outlines',
@@ -155,6 +210,9 @@ onMounted(() => {
     const edge = { 'line-color': ['get', 'colour'], 'line-width': 3 } satisfies LineLayerSpecification['paint']
     current.addLayer({ id: 'outline-edge', type: 'line', source: 'outlines', filter: ['get', 'known'], layout: { 'line-join': 'round' }, paint: edge }, names)
     current.addLayer({ id: 'outline-dashed', type: 'line', source: 'outlines', filter: ['!', ['get', 'known']], paint: { ...edge, 'line-dasharray': [2, 1.3] } }, names)
+    // Under the crowd labels, which take the place first.
+    current.addSource('lively-labels', { type: 'geojson', data: livelyLabels(current) })
+    current.addLayer({ id: 'lively-label', type: 'symbol', source: 'lively-labels', layout: { 'icon-image': ['get', 'image'], 'icon-padding': 0 } })
     current.addSource('labels', { type: 'geojson', data: labels(current) })
     current.addLayer({
       id: 'label', type: 'symbol', source: 'labels',
@@ -178,7 +236,7 @@ onMounted(() => {
   })
 })
 
-watch(() => [props.gatherings, props.selectedId, props.time, props.around, props.radius, props.lang], refresh)
+watch(() => [props.gatherings, props.selectedId, props.time, props.around, props.radius, props.lang, props.lively], refresh)
 function centreOn(id: string | null) {
   const g = props.gatherings.find((x) => x.id === id)
   // Close enough to see the shape of the place and the streets around it.
@@ -190,12 +248,12 @@ function showArea() {
   map?.fitBounds(boundsOf(circle(props.around, props.radius)), { padding: { top: 72, bottom: 24, left: 24, right: 24 } })
 }
 watch(() => [props.around, props.radius], showArea)
-onBeforeUnmount(() => map?.remove())
+onBeforeUnmount(() => { clearTimeout(credits); map?.remove() })
 </script>
 
 <template>
   <div class="relative h-full w-full">
     <div ref="box" role="region" :aria-label="t.mapLabel" class="h-full w-full" />
-    <p class="pointer-events-none absolute bottom-2.5 left-2 rounded-md bg-white/95 px-2 py-0.5 text-sm">{{ t.darker }}<span v-if="dashed"><br />{{ t.dashed }}</span></p>
+    <p v-if="legend" class="pointer-events-none absolute bottom-2.5 left-2 rounded-md bg-white/95 px-2 py-0.5 text-sm">{{ t.darker }}<span v-if="dashed"><br />{{ t.dashed }}</span><span v-if="lively.length"><br />{{ t.livelyLegend }}</span></p>
   </div>
 </template>

@@ -1,0 +1,13 @@
+# Areas with many bars, often busy in the evening. Nobody counts people there: never a figure, never a named bar.
+# The outlines come from OpenStreetMap: npm run lively. It stops when it finds an area that has no name here.
+evenings: [fri, sat]
+hours: 20:00-02:00           # assumption, to check in the field
+also: [2026-12-31]           # New Year's Eve
+never: [2026-12-25]          # most bars should be closed
+# After a match that draws a large crowd, in the same town.
+match: { people: 3000, hours: 3 }
+areas:
+  - { id: petit-bayonne, name: { fr: Petit Bayonne, en: Petit Bayonne }, insee: '64102', lat: 43.49002, lng: -1.47317 }
+  - { id: saint-esprit, name: { fr: 'Saint-Esprit, Bayonne', en: 'Saint-Esprit, Bayonne' }, insee: '64102', lat: 43.49552, lng: -1.4698 }
+  - { id: grand-bayonne, name: { fr: 'Bayonne, rive gauche de la Nive', en: 'Bayonne, left bank of the Nive' }, insee: '64102', lat: 43.48992, lng: -1.47564 }
+  - { id: halles-biarritz, name: { fr: Les Halles de Biarritz, en: Biarritz market halls }, insee: '64122', lat: 43.48077, lng: -1.56215 }

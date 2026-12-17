@@ -7,6 +7,7 @@ import path from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
 import { loadConfig } from '../config.ts'
+import { hull } from './hull.ts'
 import { ZoneFile } from './zones.ts'
 
 const WFS = 'https://data.geopf.fr/wfs/ows'
@@ -50,25 +51,6 @@ async function read(layer: string, filter: string): Promise<Shape[]> {
 const round = (n: number) => Math.round(n * 1e5) / 1e5
 const outline = (shape: Shape): Point[][][] => shape.geometry.coordinates.map((polygon) => polygon.map((ring) =>
   ring.map(([x = 0, y = 0]): Point => [round(x), round(y)]).filter(([x, y], i, all) => i === 0 || x !== all[i - 1]?.[0] || y !== all[i - 1]?.[1])))
-
-/** The smallest convex outline around every point (Andrew's monotone chain). */
-function hull(points: Point[]): Point[] {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  const half = (list: Point[]) => {
-    const chain: Point[] = []
-    for (const p of list) {
-      for (;;) {
-        const [a, b] = chain.slice(-2)
-        if (!a || !b || (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break
-        chain.pop()
-      }
-      chain.push(p)
-    }
-    return chain.slice(0, -1)
-  }
-  const ring = [...half(sorted), ...half(sorted.reverse())]
-  return ring[0] ? [...ring, ring[0]] : ring
-}
 
 const entries = z.array(Entry).parse(parse(await readFile(path.join(root, 'data/zones.yaml'), 'utf8')))
 for (const { venue } of entries) if (venue && !venues.some((v) => v.id === venue)) throw new Error(`zones.yaml: no venue "${venue}" in venues.yaml`)

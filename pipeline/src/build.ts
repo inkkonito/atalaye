@@ -7,11 +7,13 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { classify } from './classify/rules.ts'
-import { loadConfig, loadZones, type Venue } from './config.ts'
+import { loadConfig, loadLively, loadZones, type Venue } from './config.ts'
 import { dedupe } from './dedupe/dedupe.ts'
 import { estimate } from './estimate/estimate.ts'
 import { exclusion } from './exclude/exclude.ts'
-import { DayFile, Gathering, Meta } from './model.ts'
+import { livelyAreas } from './lively/lively.ts'
+import { marketHours } from './markets/markets.ts'
+import { DayFile, Gathering, LivelyFile, Meta } from './model.ts'
 import { clipToWindow, eachDay } from './normalise/period.ts'
 import { toSession, type Session } from './normalise/record.ts'
 import { addDays, localParts, occurrence } from './normalise/time.ts'
@@ -29,8 +31,9 @@ const LICENCE = 'Licence Ouverte 2.0'
 const root = path.resolve(import.meta.dirname, '../..')
 const cache = path.join(root, '.cache/datatourisme')
 const out = path.join(root, 'web/public/data')
-const { territory, estimation, venues, fixtures } = await loadConfig(root)
+const { territory, estimation, venues, fixtures, markets, lively } = await loadConfig(root)
 const zones = await loadZones(root)
+const livelyOutlines = await loadLively(root)
 const now = new Date()
 const today = localParts(now, territory.timezone).date
 // Yesterday too: after midnight the map still needs the parties that started the evening before.
@@ -127,6 +130,23 @@ for (const club of fixtures) {
   }
 }
 
+for (const market of markets) {
+  const { title, place, insee, lat, lng } = market
+  const zone = zoneFor({ lat, lng, address: place, insee }, zones)
+  for (const day of eachDay(window)) {
+    for (const { from, to } of marketHours(market, day)) {
+      gatherings.push({
+        id: idOf(title, insee, day, from), title, category: 'market',
+        venue: { name: place, lat, lng, insee, ...(zone && { zone }) },
+        ...occurrence(day, from, to, estimation.rules.market.hours, territory.timezone),
+        crowd: estimate('market', undefined, false, estimation),
+        status: 'scheduled',
+        sources: [{ name: new URL(market.source).hostname, url: market.source, licence: 'Saisie manuelle', fetchedAt: now.toISOString() }],
+      })
+    }
+  }
+}
+
 const isShown = (g: Gathering) => (g.crowd.low + g.crowd.high) / 2 >= estimation.hiddenBelow
 const days = eachDay(window).map((date) => {
   const list = dedupe(gatherings.filter((g) => localParts(new Date(g.start), territory.timezone).date === date))
@@ -136,6 +156,7 @@ const days = eachDay(window).map((date) => {
   })
   return { date, geojson, total: list.length, shown: list.filter(isShown).length }
 })
+const livelyFile = LivelyFile.parse(livelyAreas(lively, livelyOutlines, eachDay(window), days.flatMap((d) => d.geojson.features.map((f) => f.properties)), territory.timezone))
 const meta = Meta.parse({
   generatedAt: now.toISOString(),
   territory: { id: territory.id, name: territory.name, communes: territory.communes, ...territory.map, timezone: territory.timezone },
@@ -143,13 +164,17 @@ const meta = Meta.parse({
   sourceEvents,
   days: days.map(({ date, total, shown }) => ({ date, total, shown })),
   dropped,
-  attribution: [{ name: 'DATAtourisme', url: 'https://www.datatourisme.fr/', licence: LICENCE, updatedAt: source.fetchedAt }],
+  attribution: [
+    { name: 'DATAtourisme', url: 'https://www.datatourisme.fr/', licence: LICENCE, updatedAt: source.fetchedAt },
+    { name: 'OpenStreetMap', url: 'https://www.openstreetmap.org/copyright', licence: 'ODbL 1.0', updatedAt: livelyOutlines.fetchedAt },
+  ],
 })
 
 // Everything is valid: only now replace the published files.
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 for (const d of days) await writeFile(path.join(out, `${d.date}.geojson`), JSON.stringify(d.geojson))
+await writeFile(path.join(out, 'lively.geojson'), JSON.stringify(livelyFile))
 await writeFile(metaFile, JSON.stringify(meta))
 const places = new Map(days.flatMap((d) => d.geojson.features).map(({ properties: g }) => [g.venue.name, !!g.venue.zone]))
 console.table(meta.days)

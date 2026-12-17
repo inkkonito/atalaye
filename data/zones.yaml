@@ -41,3 +41,4 @@
 - { insee: '64024', match: [esplanade quintaou], ids: [SURFACTI0000000025033844] }
 - { insee: '64122', match: [la rhapsodie], ids: [BATIMENT0000000332349456] }
 - { insee: '64024', match: [ecuries de baroja], ids: [BATIMENT0000000332187188] }
+- { insee: '64024', match: [halles des 5 cantons], ids: [BATIMENT0000002203635643] } # the whole building: the market is on the ground floor

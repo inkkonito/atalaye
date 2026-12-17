@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { LivelyConfig, LivelyOutlines } from './lively/lively.ts'
+import { Markets } from './markets/markets.ts'
 import { ZoneFile } from './zones/zones.ts'
 
 const Range = z.tuple([z.number(), z.number()])
@@ -35,6 +37,8 @@ export type Territory = z.infer<typeof Territory>
 
 export const loadZones = async (root: string) => ZoneFile.parse(JSON.parse(await readFile(path.join(root, 'data/zones.geojson'), 'utf8')))
 
+export const loadLively = async (root: string) => LivelyOutlines.parse(JSON.parse(await readFile(path.join(root, 'data/lively.geojson'), 'utf8')))
+
 export async function loadConfig(root: string) {
   const read = async (file: string): Promise<unknown> => parse(await readFile(path.join(root, file), 'utf8'))
   return {
@@ -42,5 +46,7 @@ export async function loadConfig(root: string) {
     estimation: Estimation.parse(await read('data/estimation.yaml')),
     venues: z.array(Venue).parse(await read('data/venues.yaml')),
     fixtures: Fixtures.parse(await read('data/fixtures.yaml')),
+    markets: Markets.parse(await read('data/markets.yaml')),
+    lively: LivelyConfig.parse(await read('data/lively.yaml')),
   }
 }

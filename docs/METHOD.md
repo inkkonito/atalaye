@@ -25,6 +25,13 @@ The shares and ranges are in `data/estimation.yaml`. They are starting guesses, 
 - A dashed circle means that no open data gives the outline. Its size means nothing.
 - The PRD asked for circles sized by crowd and coloured by category. This replaces them since 17 December 2026.
 
+## Areas often busy
+
+- An area needs at least 5 bars, pubs or clubs close together in OpenStreetMap. There are four: Petit Bayonne, Saint-Esprit, the left bank of the Nive, and the market halls of Biarritz. Their names are in `data/lively.yaml`.
+- They show on Friday and Saturday from 20:00 to 02:00, on New Year's Eve, and for 3 hours after a match of 3,000 people or more in the same town. These hours are assumptions, to check in the field.
+- They never have a figure and never count in a total: we know where the bars are, not how many people are there tonight.
+- They miss places without many bars on the map, such as beaches in summer.
+
 ## What is left out
 
 Cancelled events, events for children only, and political, union or religious gatherings never reach the published files. An event without one clear place is dropped too.

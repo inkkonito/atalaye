@@ -1,0 +1,51 @@
+# Regular markets that DATAtourisme does not have, or has without hours. Kept by hand, from the towns' own pages.
+# hours: per weekday, one or more "from-to". except: hours of one date, [] when closed.
+# No market is shown on 25 December and 1 January unless "except" gives its hours.
+# Last checked: 2026-12-17
+
+# In DATAtourisme, but without hours: same title and place, so the two are merged.
+- title: Marché de Noël franco-allemand
+  place: Place du Général Leclerc
+  insee: '64024'
+  lat: 43.4951526
+  lng: -1.5295013
+  from: 2026-12-04
+  until: 2026-12-20
+  hours: { mon: [10:30-20:00], tue: [10:30-20:00], wed: [10:30-20:00], thu: [10:30-20:00], fri: [10:30-21:00], sat: [10:30-21:00], sun: [10:30-20:00] }
+  source: https://www.anglet.fr/sorties/agendas/detail-dun-agenda/actualites/marche-de-noel-franco-allemand-5/
+
+- title: Marché Saint-Martin
+  place: Rue du Reptou
+  insee: '64122'
+  lat: 43.4723
+  lng: -1.5559
+  hours: { wed: [09:00-13:00] }
+  source: https://www.biarritz.fr/cadre-de-vie-bizi-ingurunea/au-quotidien/mes-commerces
+
+- title: Marché Saint-Charles
+  place: Place Saint-Charles
+  insee: '64122'
+  lat: 43.4864
+  lng: -1.5503
+  hours: { fri: [09:00-13:00] }
+  source: https://www.biarritz.fr/cadre-de-vie-bizi-ingurunea/au-quotidien/mes-commerces
+
+# No page from the town. OpenStreetMap has the same days, but closes at 20:00 on Friday.
+- title: Marché couvert
+  place: Halles des 5 Cantons
+  insee: '64024'
+  lat: 43.4945
+  lng: -1.5292
+  hours: { tue: [08:00-14:00], wed: [08:00-14:00], thu: [08:00-14:00], fri: [08:00-14:00, 16:00-21:00], sat: [08:00-14:00], sun: [08:00-14:00] }
+  source: https://www.guide-du-paysbasque.com/fr/selon-mes-envies/gourmande/article-une-delicieuse-experience-aux-halles-des-cinq-cantons-a-anglet-89.html
+
+# In temporary halls during the works, since 4 September 2026.
+# Not on Saturdays: DATAtourisme already has the market held around them, and the same people would count twice.
+- title: Halles de Bayonne (provisoires)
+  place: Esplanade Roland Barthes
+  insee: '64102'
+  lat: 43.4882
+  lng: -1.4738
+  hours: { mon: [07:30-13:30], tue: [07:30-13:30], wed: [07:30-13:30], thu: [07:30-13:30], fri: [07:30-14:30], sun: [07:30-14:30] }
+  except: { 2026-12-23: [07:30-17:00], 2026-12-24: [07:30-19:00], 2026-12-30: [07:30-17:00], 2026-12-31: [07:30-19:00] }
+  source: https://www.bayonne.fr/cest-a-bayonne/shopping/les-halles-de-bayonne

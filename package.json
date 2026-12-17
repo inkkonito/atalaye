@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && vue-tsc --noEmit -p web",
     "build:data": "tsx pipeline/src/build.ts",
     "zones": "tsx pipeline/src/zones/fetch.ts",
+    "lively": "tsx pipeline/src/lively/fetch.ts",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
